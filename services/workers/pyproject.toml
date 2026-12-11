@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devsupport-workers"
+version = "0.1.0"
+description = "Ingestion, cleaning, embedding, and indexing workers for DevSupport Search"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

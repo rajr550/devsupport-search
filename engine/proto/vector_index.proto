@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package devsupport.engine.v1;
+
+service VectorIndex {
+  rpc Insert(InsertRequest) returns (InsertResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Snapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc Stats(StatsRequest) returns (StatsResponse);
+}
+
+message Item {
+  uint64 label = 1;
+  repeated float vector = 2;
+}
+
+message InsertRequest {
+  repeated Item items = 1;
+}
+
+message InsertResponse {
+  uint64 applied_seqno = 1;
+}
+
+message DeleteRequest {
+  repeated uint64 labels = 1;
+}
+
+message DeleteResponse {
+  uint64 applied_seqno = 1;
+}
+
+message SearchRequest {
+  repeated float vector = 1;
+  uint32 k = 2;
+  uint32 ef_search = 3;
+}
+
+message Hit {
+  uint64 label = 1;
+  float score = 2;
+}
+
+message SearchResponse {
+  repeated Hit hits = 1;
+  uint64 index_seqno = 2;
+}
+
+message SnapshotRequest {}
+
+message SnapshotResponse {
+  string path = 1;
+  uint64 last_applied_seqno = 2;
+}
+
+message StatsRequest {}
+
+message StatsResponse {
+  uint64 nodes = 1;
+  uint64 deleted = 2;
+  uint32 dim = 3;
+  uint64 last_applied_seqno = 4;
+}
