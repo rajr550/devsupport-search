@@ -1,0 +1,78 @@
+name: devsupport
+
+# Local development stack: Postgres (system of record), Redis (caches, rate limits)
+# and Redpanda (Kafka-compatible event stream). Development only; do not expose publicly.
+# Every setting has a default, so no .env file is needed. To override, create infra/.env.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-devsupport}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devsupport}
+      POSTGRES_DB: ${POSTGRES_DB:-devsupport}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Files here run once, on the first start with an empty volume.
+      - ./postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Cache and rate-limit data only, so persistence is switched off.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.3
+    command:
+      - redpanda
+      - start
+      - --mode dev-container
+      - --smp 1
+      - --default-log-level=info
+      # Containers on the compose network use redpanda:9092; your machine uses localhost:19092.
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:${KAFKA_EXTERNAL_PORT:-19092}
+    ports:
+      - "127.0.0.1:${KAFKA_EXTERNAL_PORT:-19092}:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # One-shot job that creates the pipeline topics, then exits.
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.2.3
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        rpk topic create posts.raw chunks.to_embed chunks.embedded
+        dlq.cleaner dlq.embedder dlq.indexer
+        -X brokers=redpanda:9092 --partitions 3 --replicas 1 || true
+    restart: "no"
+
+volumes:
+  postgres-data:
+  redpanda-data:
