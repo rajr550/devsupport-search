@@ -1,8 +1,7 @@
 #include "devsupport/engine/format.hpp"
 
-#include <cstddef>
-
 #include <gtest/gtest.h>
+#include <cstddef>
 
 namespace devsupport::engine {
 namespace {

@@ -1,10 +1,9 @@
 """Event stream envelope definitions (schema_version 1)."""
 
-from datetime import datetime
 from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, model_validator
+from pydantic import AwareDatetime, BaseModel, model_validator
 
 EventType = Literal["post.created", "post.edited", "post.deleted"]
 
@@ -18,7 +17,7 @@ class EventEnvelope(BaseModel):
     site: str
     post_id: int
     version: int
-    event_time: datetime
+    event_time: AwareDatetime
     synthetic: bool = False
     payload: dict[str, Any] | None = None
 

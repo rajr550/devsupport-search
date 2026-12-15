@@ -20,7 +20,7 @@ Search and cited Q&A over developer forums, built on a custom C++20 HNSW vector 
 ## Quick Start (Planned)
 
 - **Design spec:** [docs/design.md](docs/design.md)
-- **Database schema:** [infra/postgres/schema.sql](infra/postgres/schema.sql)
+- **Database schema:** [infra/postgres/001_init.sql](infra/postgres/001_init.sql)
 - **CI checks:** `.github/workflows/ci.yml` runs Python (`ruff`, `pytest`) and C++ (`clang-format`, `cmake`, `ctest`) checks.
 
 ## Data Attribution & License Notice

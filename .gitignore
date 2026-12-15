@@ -37,6 +37,10 @@ data/
 *.tar.*
 *.jsonl.local
 
+# Keep test fixtures even if they use ignored extensions (e.g. .xml, .bin)
+!**/tests/fixtures/
+!**/tests/fixtures/**
+
 # Secrets and local environment
 .env
 .env.*

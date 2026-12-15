@@ -37,6 +37,18 @@ class EventEnvelopeTests(unittest.TestCase):
                 payload={"title": "Should not exist"},
             )
 
+    def test_naive_event_time_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            EventEnvelope(
+                event_id=uuid4(),
+                type="post.created",
+                site="unix",
+                post_id=42,
+                version=1,
+                event_time=datetime(2026, 12, 11, 12, 0, 0),
+                payload={"title": "Timezone-less timestamp"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
