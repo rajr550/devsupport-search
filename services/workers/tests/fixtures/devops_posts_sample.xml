@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<posts>
+  <row Id="1" PostTypeId="1" AcceptedAnswerId="2" CreationDate="2017-03-01T10:15:30.123" Score="12" ViewCount="900" Body="&lt;p&gt;How do I cache layers in &lt;code&gt;docker build&lt;/code&gt; on CI?&lt;/p&gt;&#xA;&lt;pre&gt;&lt;code&gt;FROM python:3.11&#xA;RUN pip install -r requirements.txt&#xA;&lt;/code&gt;&lt;/pre&gt;" OwnerUserId="10" LastEditorUserId="10" LastEditDate="2017-03-02T08:00:00.500" LastActivityDate="2017-03-05T09:00:00.000" Title="How to cache Docker layers in CI?" Tags="&lt;docker&gt;&lt;ci-cd&gt;" AnswerCount="1" CommentCount="2" ContentLicense="CC BY-SA 3.0" />
+  <row Id="2" PostTypeId="2" ParentId="1" CreationDate="2017-03-01T12:00:00.000" Score="5" Body="&lt;p&gt;Use BuildKit cache mounts:&lt;/p&gt;&#xA;&lt;pre&gt;&lt;code&gt;RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt&#xA;&lt;/code&gt;&lt;/pre&gt;" OwnerUserId="11" LastActivityDate="2017-03-01T12:00:00.000" CommentCount="0" ContentLicense="CC BY-SA 3.0" />
+  <row Id="3" PostTypeId="1" CreationDate="2018-05-10T00:00:00.000" Score="0" ViewCount="40" Body="&lt;p&gt;Pods are stuck in Pending after a node upgrade.&lt;/p&gt;" OwnerDisplayName="former member" Title="Why are pods stuck in Pending?" Tags="&lt;kubernetes&gt;" AnswerCount="1" CommentCount="0" ContentLicense="CC BY-SA 4.0" />
+  <row Id="4" PostTypeId="4" CreationDate="2018-05-11T00:00:00.000" Score="0" Body="Kubernetes tag excerpt" OwnerUserId="1" ContentLicense="CC BY-SA 4.0" />
+  <row Id="5" PostTypeId="5" CreationDate="2018-05-11T00:00:01.000" Score="0" Body="Kubernetes tag wiki" OwnerUserId="1" ContentLicense="CC BY-SA 4.0" />
+  <row Id="6" PostTypeId="6" CreationDate="2018-05-11T00:00:02.000" Score="0" Body="Moderator nomination" OwnerUserId="1" ContentLicense="CC BY-SA 4.0" />
+  <row Id="7" PostTypeId="2" ParentId="3" CreationDate="2018-05-11T09:30:00.000" Score="-1" Body="&lt;p&gt;Check &lt;code&gt;kubectl describe pod&lt;/code&gt; for scheduling events.&lt;/p&gt;" OwnerDisplayName="Some Person" ContentLicense="CC BY-SA 4.0" />
+  <row Id="8" PostTypeId="1" CreationDate="2019-01-15T23:59:59.999" Score="3" Body="&lt;p&gt;Café &amp;amp; build servers: why does &lt;code&gt;make -j&lt;/code&gt; hang?&lt;/p&gt;" OwnerUserId="12" Title="Café build servers &amp; make -j hang" Tags="&lt;c++&gt;&lt;.net&gt;&lt;make&gt;" ContentLicense="CC BY-SA 4.0" />
+  <row Id="9" PostTypeId="1" Body="&lt;p&gt;This row has no creation date.&lt;/p&gt;" Score="1" />
+  <row Id="10" PostTypeId="2" ParentId="1" CreationDate="2019-02-01T00:00:00.000" Score="many" Body="&lt;p&gt;This row has a non-numeric score.&lt;/p&gt;" />
+</posts>
