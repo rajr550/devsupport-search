@@ -8,9 +8,12 @@ version = "0.1.0"
 description = "Ingestion, cleaning, embedding, and indexing workers for DevSupport Search"
 requires-python = ">=3.11"
 dependencies = [
+    "beautifulsoup4>=4.12",
     "confluent-kafka>=2.5",
+    "lxml>=5.0",
     "psycopg[binary]>=3.2",
     "pydantic>=2.10",
+    "tokenizers>=0.20",
 ]
 
 [tool.setuptools.packages.find]
