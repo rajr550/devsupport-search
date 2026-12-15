@@ -13,6 +13,25 @@ jobs:
     name: Python lint & tests
     runs-on: ubuntu-latest
 
+    # Database tests create a throwaway schema in this Postgres and drop it afterwards.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: devsupport
+          POSTGRES_PASSWORD: devsupport
+          POSTGRES_DB: devsupport
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devsupport -d devsupport"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://devsupport:devsupport@localhost:5432/devsupport
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
