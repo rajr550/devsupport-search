@@ -33,6 +33,7 @@ data/
 *.log
 *.xml
 *.7z
+*.zip
 *.tar
 *.tar.*
 *.jsonl.local
