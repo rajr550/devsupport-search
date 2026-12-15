@@ -333,6 +333,7 @@ def run_worker(
             "group.id": group_id,
             "enable.auto.commit": False,
             "auto.offset.reset": "earliest",
+            "session.timeout.ms": 10_000,
         }
     )
     dlq_producer = Producer(
