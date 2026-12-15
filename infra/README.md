@@ -2,7 +2,7 @@
 
 Local development stack and database schema for DevSupport Search.
 
-- `postgres/001_init.sql`: Postgres DDL (system of record for `posts`, `post_links`, `chunks`, `api_keys`, `query_log`, and `feedback`).
+- `postgres/001_init.sql`, `postgres/002_add_attribution.sql`: Postgres DDL and attribution migration (system of record for `posts`, `post_links`, `chunks`, `api_keys`, `query_log`, and `feedback`).
 - `docker-compose.yml`: Postgres 16, Redis 7 and Redpanda (Kafka API). A one-shot `redpanda-init` job creates the pipeline topics.
 - `check_infra.py`: smoke test that confirms all three services are reachable and set up.
 
