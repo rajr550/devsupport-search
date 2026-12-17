@@ -44,7 +44,7 @@ jobs:
       - name: Install tools and workspace packages
         run: |
           python -m pip install --upgrade pip
-          pip install ruff pytest httpx -e ./services/api -e ./services/workers -e ./eval
+          pip install ruff pytest httpx -e ./services/api -e ./services/retrieval -e ./services/workers -e ./eval
 
       - name: Run Ruff lint and format checks
         run: |

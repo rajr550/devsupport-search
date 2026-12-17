@@ -321,11 +321,14 @@ def run_worker(
     max_messages: int | None = None,
     idle_timeout: float | None = None,
     poll_timeout: float = 1.0,
+    commit_every: int = 1,
 ) -> tuple[int, int]:
     """Consume events from Redpanda and write posts/chunks to Postgres until stopped.
 
     Returns ``(processed_ok, dlq_count)``.
     """
+    if commit_every < 1:
+        raise ValueError("commit_every must be at least 1")
     tokenizer = get_tokenizer()
     consumer = Consumer(
         {
@@ -355,6 +358,8 @@ def run_worker(
 
     processed_ok = 0
     dlq_count = 0
+    uncommitted = 0
+    last_msg: Any = None
     last_message_at = time.monotonic()
 
     consumer.subscribe([topic])
@@ -365,6 +370,9 @@ def run_worker(
                     break
                 msg = consumer.poll(poll_timeout)
                 if msg is None:
+                    if uncommitted > 0 and last_msg is not None:
+                        consumer.commit(message=last_msg, asynchronous=False)
+                        uncommitted = 0
                     if (
                         idle_timeout is not None
                         and time.monotonic() - last_message_at >= idle_timeout
@@ -388,11 +396,17 @@ def run_worker(
                     dlq_topic=dlq_topic,
                     tokenizer=tokenizer,
                 )
-                consumer.commit(message=msg, asynchronous=False)
+                last_msg = msg
+                uncommitted += 1
+                if uncommitted >= commit_every:
+                    consumer.commit(message=msg, asynchronous=False)
+                    uncommitted = 0
                 if ok:
                     processed_ok += 1
                 else:
                     dlq_count += 1
+            if uncommitted > 0 and last_msg is not None:
+                consumer.commit(message=last_msg, asynchronous=False)
     finally:
         signal.signal(signal.SIGINT, previous_sigint)
         signal.signal(signal.SIGTERM, previous_sigterm)
@@ -412,6 +426,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dsn", default=os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL))
     parser.add_argument("--max-messages", type=int, default=None)
     parser.add_argument("--idle-timeout", type=float, default=None)
+    parser.add_argument("--commit-every", type=int, default=1)
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -426,6 +441,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dsn=args.dsn,
         max_messages=args.max_messages,
         idle_timeout=args.idle_timeout,
+        commit_every=args.commit_every,
     )
     print(f"cleaner_worker finished: processed={ok}, dlq={dlq}")
     return 0

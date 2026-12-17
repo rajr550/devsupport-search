@@ -4,6 +4,8 @@ line-length = 100
 src = [
     "services/api/src",
     "services/api/tests",
+    "services/retrieval/src",
+    "services/retrieval/tests",
     "services/workers/src",
     "services/workers/tests",
     "eval/src",
@@ -16,11 +18,13 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = [
     "services/api/tests",
+    "services/retrieval/tests",
     "services/workers/tests",
     "eval/tests",
 ]
 pythonpath = [
     "services/api/src",
+    "services/retrieval/src",
     "services/workers/src",
     "eval/src",
 ]
