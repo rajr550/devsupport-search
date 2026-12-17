@@ -7,7 +7,9 @@ name = "devsupport-eval"
 version = "0.1.0"
 description = "Offline retrieval and answer-quality evaluation harness for DevSupport Search"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

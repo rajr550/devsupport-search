@@ -28,6 +28,7 @@ cmake-build-*/
 
 # Data dumps, local vector index artifacts, and logs
 data/
+eval/results/
 *.bin
 *.wal
 *.log

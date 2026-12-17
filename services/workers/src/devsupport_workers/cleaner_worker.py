@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
-from confluent_kafka import Consumer, KafkaError, Producer
+from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
 
 from devsupport_workers.chunking import (
     DEFAULT_EMBED_MODEL,
@@ -103,6 +103,66 @@ def _parse_iso_datetime(value: Any) -> datetime | None:
     return datetime.fromisoformat(str(value))
 
 
+def process_message_batch(
+    conn: psycopg.Connection,
+    messages: Sequence[Any],
+    *,
+    dlq_producer: Any | None = None,
+    dlq_topic: str = DEFAULT_DLQ_TOPIC,
+    tokenizer: TokenizerLike | None = None,
+) -> tuple[int, int]:
+    """Apply a batch of Kafka messages in one Postgres transaction, falling back per message.
+
+    Returns ``(processed_ok, dlq_count)``.
+    """
+    if not messages:
+        return 0, 0
+    if len(messages) == 1:
+        msg = messages[0]
+        ok = process_raw_message(
+            conn,
+            msg.value(),
+            raw_key=msg.key(),
+            topic=msg.topic(),
+            partition=msg.partition(),
+            offset=msg.offset(),
+            dlq_producer=dlq_producer,
+            dlq_topic=dlq_topic,
+            tokenizer=tokenizer,
+        )
+        return (1, 0) if ok else (0, 1)
+
+    try:
+        with conn.transaction():
+            for msg in messages:
+                raw_value = msg.value()
+                if raw_value is None:
+                    raise ValueError("empty Kafka message value")
+                event = EventEnvelope.model_validate_json(raw_value)
+                apply_event(conn, event, tokenizer=tokenizer, manage_tx=False)
+        return len(messages), 0
+    except Exception:
+        processed_ok = 0
+        dlq_count = 0
+        for msg in messages:
+            ok = process_raw_message(
+                conn,
+                msg.value(),
+                raw_key=msg.key(),
+                topic=msg.topic(),
+                partition=msg.partition(),
+                offset=msg.offset(),
+                dlq_producer=dlq_producer,
+                dlq_topic=dlq_topic,
+                tokenizer=tokenizer,
+            )
+            if ok:
+                processed_ok += 1
+            else:
+                dlq_count += 1
+        return processed_ok, dlq_count
+
+
 def apply_event(
     conn: psycopg.Connection,
     event: EventEnvelope,
@@ -110,14 +170,26 @@ def apply_event(
     tokenizer: TokenizerLike | None = None,
     embed_model: str = DEFAULT_EMBED_MODEL,
     index_version: int = DEFAULT_INDEX_VERSION,
+    manage_tx: bool = True,
 ) -> bool:
     """Apply one validated EventEnvelope to Postgres in a single idempotent transaction.
 
     Returns True if the post row was inserted or updated (version advanced), False if skipped
     as a duplicate/stale event.
     """
+    if manage_tx:
+        with conn.transaction():
+            return apply_event(
+                conn,
+                event,
+                tokenizer=tokenizer,
+                embed_model=embed_model,
+                index_version=index_version,
+                manage_tx=False,
+            )
+
     if event.type == "post.deleted":
-        with conn.transaction(), conn.cursor() as cur:
+        with conn.cursor() as cur:
             cur.execute(
                 _DELETE_POST_SQL,
                 (event.event_time, event.version, event.site, event.post_id, event.version),
@@ -161,7 +233,7 @@ def apply_event(
     if created_at is None:
         raise ValueError(f"missing created_at for {event.partition_key}")
 
-    with conn.transaction(), conn.cursor() as cur:
+    with conn.cursor() as cur:
         cur.execute(
             _UPSERT_POST_SQL,
             (
@@ -322,6 +394,8 @@ def run_worker(
     idle_timeout: float | None = None,
     poll_timeout: float = 1.0,
     commit_every: int = 1,
+    batch_size: int = 1,
+    session_timeout_ms: int = 45_000,
 ) -> tuple[int, int]:
     """Consume events from Redpanda and write posts/chunks to Postgres until stopped.
 
@@ -329,6 +403,8 @@ def run_worker(
     """
     if commit_every < 1:
         raise ValueError("commit_every must be at least 1")
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
     tokenizer = get_tokenizer()
     consumer = Consumer(
         {
@@ -336,7 +412,7 @@ def run_worker(
             "group.id": group_id,
             "enable.auto.commit": False,
             "auto.offset.reset": "earliest",
-            "session.timeout.ms": 10_000,
+            "session.timeout.ms": session_timeout_ms,
         }
     )
     dlq_producer = Producer(
@@ -359,8 +435,19 @@ def run_worker(
     processed_ok = 0
     dlq_count = 0
     uncommitted = 0
-    last_msg: Any = None
+    pending_commits: dict[tuple[str, int], int] = {}
     last_message_at = time.monotonic()
+
+    def _commit_pending() -> None:
+        nonlocal uncommitted
+        if not pending_commits:
+            return
+        offsets = [
+            TopicPartition(t, p, offset) for (t, p), offset in sorted(pending_commits.items())
+        ]
+        consumer.commit(offsets=offsets, asynchronous=False)
+        pending_commits.clear()
+        uncommitted = 0
 
     consumer.subscribe([topic])
     try:
@@ -368,45 +455,49 @@ def run_worker(
             while not stop_requested:
                 if max_messages is not None and processed_ok + dlq_count >= max_messages:
                     break
-                msg = consumer.poll(poll_timeout)
-                if msg is None:
-                    if uncommitted > 0 and last_msg is not None:
-                        consumer.commit(message=last_msg, asynchronous=False)
-                        uncommitted = 0
+                limit = (
+                    batch_size
+                    if max_messages is None
+                    else min(batch_size, max_messages - (processed_ok + dlq_count))
+                )
+                raw_msgs = consumer.consume(num_messages=limit, timeout=poll_timeout)
+                if not raw_msgs:
+                    _commit_pending()
                     if (
                         idle_timeout is not None
                         and time.monotonic() - last_message_at >= idle_timeout
                     ):
                         break
                     continue
-                if msg.error():
-                    if msg.error().code() == KafkaError._PARTITION_EOF:
-                        continue
-                    raise RuntimeError(f"Kafka consumer error: {msg.error()}")
+
+                valid_msgs: list[Any] = []
+                for msg in raw_msgs:
+                    err = msg.error()
+                    if err:
+                        if err.code() == KafkaError._PARTITION_EOF:
+                            continue
+                        raise RuntimeError(f"Kafka consumer error: {err}")
+                    valid_msgs.append(msg)
+
+                if not valid_msgs:
+                    continue
 
                 last_message_at = time.monotonic()
-                ok = process_raw_message(
+                ok_batch, dlq_batch = process_message_batch(
                     conn,
-                    msg.value(),
-                    raw_key=msg.key(),
-                    topic=msg.topic(),
-                    partition=msg.partition(),
-                    offset=msg.offset(),
+                    valid_msgs,
                     dlq_producer=dlq_producer,
                     dlq_topic=dlq_topic,
                     tokenizer=tokenizer,
                 )
-                last_msg = msg
-                uncommitted += 1
+                processed_ok += ok_batch
+                dlq_count += dlq_batch
+                for msg in valid_msgs:
+                    pending_commits[(msg.topic(), msg.partition())] = msg.offset() + 1
+                uncommitted += len(valid_msgs)
                 if uncommitted >= commit_every:
-                    consumer.commit(message=msg, asynchronous=False)
-                    uncommitted = 0
-                if ok:
-                    processed_ok += 1
-                else:
-                    dlq_count += 1
-            if uncommitted > 0 and last_msg is not None:
-                consumer.commit(message=last_msg, asynchronous=False)
+                    _commit_pending()
+            _commit_pending()
     finally:
         signal.signal(signal.SIGINT, previous_sigint)
         signal.signal(signal.SIGTERM, previous_sigterm)
@@ -427,6 +518,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-messages", type=int, default=None)
     parser.add_argument("--idle-timeout", type=float, default=None)
     parser.add_argument("--commit-every", type=int, default=1)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--session-timeout-ms", type=int, default=45_000)
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -442,6 +535,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_messages=args.max_messages,
         idle_timeout=args.idle_timeout,
         commit_every=args.commit_every,
+        batch_size=args.batch_size,
+        session_timeout_ms=args.session_timeout_ms,
     )
     print(f"cleaner_worker finished: processed={ok}, dlq={dlq}")
     return 0

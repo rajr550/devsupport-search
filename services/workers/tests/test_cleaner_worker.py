@@ -12,7 +12,11 @@ import psycopg
 from psycopg import sql
 
 from devsupport_workers.chunking import get_tokenizer
-from devsupport_workers.cleaner_worker import apply_event, process_raw_message
+from devsupport_workers.cleaner_worker import (
+    apply_event,
+    process_message_batch,
+    process_raw_message,
+)
 from devsupport_workers.events import EventEnvelope
 
 REPO_ROOT = Path(__file__).parents[3]
@@ -110,6 +114,28 @@ def _make_event(
     )
 
 
+class _FakeKafkaMessage:
+    def __init__(self, payload: bytes | None, *, key: bytes, offset: int) -> None:
+        self._payload = payload
+        self._key = key
+        self._offset = offset
+
+    def value(self) -> bytes | None:
+        return self._payload
+
+    def key(self) -> bytes:
+        return self._key
+
+    def topic(self) -> str:
+        return "posts.raw"
+
+    def partition(self) -> int:
+        return 0
+
+    def offset(self) -> int:
+        return self._offset
+
+
 class CleanerWorkerPostgresTests(unittest.TestCase):
     """Verify idempotent created/edited/deleted transitions against Postgres."""
 
@@ -188,6 +214,52 @@ class CleanerWorkerPostgresTests(unittest.TestCase):
         self.assertFalse(apply_event(self.conn, deleted, tokenizer=self.tokenizer))
         self.assertFalse(apply_event(self.conn, edited, tokenizer=self.tokenizer))
         self.assertFalse(apply_event(self.conn, created, tokenizer=self.tokenizer))
+
+    def test_process_message_batch_happy_path_and_partial_failure_fallback(self) -> None:
+        ev1 = _make_event(event_type="post.created", post_id=101, version=1)
+        ev2 = _make_event(event_type="post.created", post_id=102, version=1)
+        dlq = FakeDlqProducer()
+
+        ok_count, dlq_count = process_message_batch(
+            self.conn,
+            [
+                _FakeKafkaMessage(
+                    ev1.model_dump_json().encode("utf-8"), key=b"devops:101", offset=1
+                ),
+                _FakeKafkaMessage(
+                    ev2.model_dump_json().encode("utf-8"), key=b"devops:102", offset=2
+                ),
+            ],
+            dlq_producer=dlq,
+            tokenizer=self.tokenizer,
+        )
+        self.assertEqual((ok_count, dlq_count), (2, 0))
+        self.assertEqual(dlq.messages, [])
+        ids = [
+            r[0] for r in self.conn.execute("SELECT post_id FROM posts ORDER BY post_id").fetchall()
+        ]
+        self.assertEqual(ids, [101, 102])
+
+        # Mixed batch: valid post before bad JSON rolls back batch and retries each item.
+        ev3 = _make_event(event_type="post.created", post_id=103, version=1)
+        ok_count, dlq_count = process_message_batch(
+            self.conn,
+            [
+                _FakeKafkaMessage(
+                    ev3.model_dump_json().encode("utf-8"), key=b"devops:103", offset=3
+                ),
+                _FakeKafkaMessage(b"{bad json", key=b"devops:999", offset=4),
+            ],
+            dlq_producer=dlq,
+            tokenizer=self.tokenizer,
+        )
+        self.assertEqual((ok_count, dlq_count), (1, 1))
+        self.assertEqual(len(dlq.messages), 1)
+        self.assertEqual(dlq.messages[0][1], b"devops:999")
+        ids_after = [
+            r[0] for r in self.conn.execute("SELECT post_id FROM posts ORDER BY post_id").fetchall()
+        ]
+        self.assertEqual(ids_after, [101, 102, 103])
 
 
 if __name__ == "__main__":
