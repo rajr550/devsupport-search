@@ -1,0 +1,13 @@
+{
+  "site": "unix",
+  "cutoff": "2022-06-14T23:55:14.253000+00:00",
+  "total_questions": 238249,
+  "pre_cutoff_questions": 214424,
+  "post_cutoff_questions": 23825,
+  "duplicate_links_total": 10101,
+  "targets_older_than_source": 9811,
+  "targets_newer_or_equal": 290,
+  "queries_total": 601,
+  "dev_queries": 321,
+  "test_queries": 280
+}

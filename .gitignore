@@ -27,8 +27,10 @@ cmake-build-*/
 *.exe
 
 # Data dumps, local vector index artifacts, and logs
-data/
+/data/
 eval/results/
+eval/data/*/queries.jsonl
+eval/data/*/qrels.jsonl
 *.bin
 *.wal
 *.log

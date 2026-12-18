@@ -56,3 +56,25 @@ All three runs converged with `TOTAL-LAG = 0`, `dlq = 0`, `21,341` `pending` chu
 | **overall** | **43,610** | **`765f21a00b5baa378d859287678a74b2`** | **`765f21a00b5baa378d859287678a74b2`** | **`765f21a00b5baa378d859287678a74b2`** |
 
 **Result:** Fingerprint A == Fingerprint B == Fingerprint C (`765f21a00b5baa378d859287678a74b2`).
+
+---
+
+## Week 2 Exit Criterion: BM25 Baseline & Evaluation Harness
+
+- **Date:** 2026-12-18
+- **Commit tested:** `669cc5f` (CQADupStack sanity check at `c7fe09d`)
+- **Dataset:** `unix.stackexchange.com` (`589,574` posts, `66,683` links; `891,326` pre-cutoff active chunks indexed in `237.6 MiB`)
+- **Time cutoff (`T`):** `2022-06-14T23:55:14.253000+00:00` (`601` queries: `321` `dev`, `280` `test`; `0` leaked queries, `0` missing targets)
+- **Full write-up & error analysis:** [docs/baseline.md](baseline.md)
+
+| Dataset / Split | Configuration | Recall@10 [95% CI] | MRR@10 [95% CI] | nDCG@10 [95% CI] |
+| --- | --- | --- | --- | --- |
+| `unix` (`dev`, `n=321`) | Variant A (`title`, `default`, `2.0/1.0/1.0`) | `0.1417` `[0.1059, 0.1807]` | `0.0789` `[0.0543, 0.1051]` | `0.0905` `[0.0649, 0.1175]` |
+| `unix` (`dev`, `n=321`) | Variant B (`title+body`, `default`, `2.0/1.0/1.0`) | `0.1791` `[0.1386, 0.2212]` | `0.0861` `[0.0620, 0.1108]` | `0.1068` `[0.0812, 0.1340]` |
+| `unix` (`dev`, `n=321`) | Tuned (`vc`, `120` words, `default`, `2.0/1.0/0.5`) | `0.1848` `[0.1448, 0.2279]` | `0.0961` `[0.0698, 0.1241]` | `0.1157` `[0.0882, 0.1448]` |
+| `unix` (`test`, `n=280`) | Variant A (`title`, `default`, `2.0/1.0/1.0`) | `0.1152` `[0.0804, 0.1545]` | `0.0699` `[0.0452, 0.0991]` | `0.0787` `[0.0529, 0.1088]` |
+| `unix` (`test`, `n=280`) | Variant B (`title+body`, `default`, `2.0/1.0/1.0`) | `0.1411` `[0.1017, 0.1804]` | `0.0799` `[0.0531, 0.1092]` | `0.0916` `[0.0641, 0.1215]` |
+| `unix` (`test`, `n=280`) | **Frozen Tuned (`vc`, `120` words, `default`, `2.0/1.0/0.5`)** | **`0.1536`** `[0.1125, 0.1982]` | **`0.0824`** `[0.0556, 0.1130]` | **`0.0969`** `[0.0696, 0.1297]` |
+| `CQADupStack unix` (`n=1,072`) | Tantivy `default` (`title=1.0, body=1.0`) | `0.3466` `[0.3200, 0.3722]` | `0.2706` `[0.2455, 0.2949]` | `0.2760` `[0.2530, 0.2996]` |
+| `CQADupStack unix` (`n=1,072`) | Tantivy `en_stem` (`title=1.0, body=1.0`) | `0.3672` `[0.3391, 0.3936]` | `0.2820` `[0.2582, 0.3052]` | `0.2894` `[0.2660, 0.3124]` |
+| CI Smoke (`dev` fixture, `n=100`, `2,000` chunks) | Frozen Tuned (`vc`, `120` words, `default`, `2.0/1.0/0.5`) | `0.5650` | `0.2218` | `0.2988` |

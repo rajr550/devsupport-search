@@ -1,0 +1,100 @@
+{"query_id": "707273", "split": "dev", "relevant_ids": ["74185"]}
+{"query_id": "708774", "split": "dev", "relevant_ids": ["25421"]}
+{"query_id": "709091", "split": "dev", "relevant_ids": ["83038"]}
+{"query_id": "710274", "split": "dev", "relevant_ids": ["68694", "131766", "444946"]}
+{"query_id": "710738", "split": "dev", "relevant_ids": ["36310"]}
+{"query_id": "711443", "split": "dev", "relevant_ids": ["643466"]}
+{"query_id": "711665", "split": "dev", "relevant_ids": ["65803"]}
+{"query_id": "712254", "split": "dev", "relevant_ids": ["372627"]}
+{"query_id": "712264", "split": "dev", "relevant_ids": ["367127"]}
+{"query_id": "715477", "split": "dev", "relevant_ids": ["74185"]}
+{"query_id": "715504", "split": "dev", "relevant_ids": ["165660", "314422", "371932"]}
+{"query_id": "715866", "split": "dev", "relevant_ids": ["11343"]}
+{"query_id": "716513", "split": "dev", "relevant_ids": ["41406", "413449"]}
+{"query_id": "716927", "split": "dev", "relevant_ids": ["27940"]}
+{"query_id": "716940", "split": "dev", "relevant_ids": ["169207"]}
+{"query_id": "718135", "split": "dev", "relevant_ids": ["200408"]}
+{"query_id": "718623", "split": "dev", "relevant_ids": ["95884"]}
+{"query_id": "719501", "split": "dev", "relevant_ids": ["69112"]}
+{"query_id": "719650", "split": "dev", "relevant_ids": ["21251"]}
+{"query_id": "720436", "split": "dev", "relevant_ids": ["503013"]}
+{"query_id": "720670", "split": "dev", "relevant_ids": ["679615"]}
+{"query_id": "720682", "split": "dev", "relevant_ids": ["182220"]}
+{"query_id": "720762", "split": "dev", "relevant_ids": ["435964"]}
+{"query_id": "721597", "split": "dev", "relevant_ids": ["18830", "588807"]}
+{"query_id": "721780", "split": "dev", "relevant_ids": ["159513"]}
+{"query_id": "723040", "split": "dev", "relevant_ids": ["120311"]}
+{"query_id": "723051", "split": "dev", "relevant_ids": ["604674"]}
+{"query_id": "723320", "split": "dev", "relevant_ids": ["477537"]}
+{"query_id": "724196", "split": "dev", "relevant_ids": ["13466"]}
+{"query_id": "724212", "split": "dev", "relevant_ids": ["130816"]}
+{"query_id": "724220", "split": "dev", "relevant_ids": ["444946"]}
+{"query_id": "724751", "split": "dev", "relevant_ids": ["55423"]}
+{"query_id": "728381", "split": "dev", "relevant_ids": ["30189"]}
+{"query_id": "729014", "split": "dev", "relevant_ids": ["73538", "201920"]}
+{"query_id": "729231", "split": "dev", "relevant_ids": ["200637"]}
+{"query_id": "729771", "split": "dev", "relevant_ids": ["131766"]}
+{"query_id": "731118", "split": "dev", "relevant_ids": ["22698"]}
+{"query_id": "732065", "split": "dev", "relevant_ids": ["7558"]}
+{"query_id": "732177", "split": "dev", "relevant_ids": ["81757"]}
+{"query_id": "732302", "split": "dev", "relevant_ids": ["256149"]}
+{"query_id": "733105", "split": "dev", "relevant_ids": ["174230"]}
+{"query_id": "733524", "split": "dev", "relevant_ids": ["237448"]}
+{"query_id": "733647", "split": "dev", "relevant_ids": ["287278"]}
+{"query_id": "733928", "split": "dev", "relevant_ids": ["21251"]}
+{"query_id": "734916", "split": "dev", "relevant_ids": ["78110"]}
+{"query_id": "738957", "split": "dev", "relevant_ids": ["537586"]}
+{"query_id": "739078", "split": "dev", "relevant_ids": ["4527"]}
+{"query_id": "739828", "split": "dev", "relevant_ids": ["383926"]}
+{"query_id": "740059", "split": "dev", "relevant_ids": ["636441"]}
+{"query_id": "740195", "split": "dev", "relevant_ids": ["9954"]}
+{"query_id": "741683", "split": "dev", "relevant_ids": ["1416", "106663"]}
+{"query_id": "742512", "split": "dev", "relevant_ids": ["338280"]}
+{"query_id": "743230", "split": "dev", "relevant_ids": ["643916"]}
+{"query_id": "744818", "split": "dev", "relevant_ids": ["260373"]}
+{"query_id": "745147", "split": "dev", "relevant_ids": ["320957"]}
+{"query_id": "747514", "split": "dev", "relevant_ids": ["165447"]}
+{"query_id": "747875", "split": "dev", "relevant_ids": ["705918"]}
+{"query_id": "748081", "split": "dev", "relevant_ids": ["668595"]}
+{"query_id": "748089", "split": "dev", "relevant_ids": ["1416"]}
+{"query_id": "749704", "split": "dev", "relevant_ids": ["503111", "691441"]}
+{"query_id": "750198", "split": "dev", "relevant_ids": ["6620"]}
+{"query_id": "750649", "split": "dev", "relevant_ids": ["2827", "7950"]}
+{"query_id": "750855", "split": "dev", "relevant_ids": ["676676"]}
+{"query_id": "751043", "split": "dev", "relevant_ids": ["202430"]}
+{"query_id": "751562", "split": "dev", "relevant_ids": ["68694"]}
+{"query_id": "752090", "split": "dev", "relevant_ids": ["36804"]}
+{"query_id": "752530", "split": "dev", "relevant_ids": ["573199", "675472"]}
+{"query_id": "752686", "split": "dev", "relevant_ids": ["48845"]}
+{"query_id": "753879", "split": "dev", "relevant_ids": ["14684", "628899"]}
+{"query_id": "754261", "split": "dev", "relevant_ids": ["587373"]}
+{"query_id": "754684", "split": "dev", "relevant_ids": ["91197"]}
+{"query_id": "754726", "split": "dev", "relevant_ids": ["436585"]}
+{"query_id": "754742", "split": "dev", "relevant_ids": ["7950", "352077"]}
+{"query_id": "756145", "split": "dev", "relevant_ids": ["503111"]}
+{"query_id": "757017", "split": "dev", "relevant_ids": ["101515"]}
+{"query_id": "757452", "split": "dev", "relevant_ids": ["19124"]}
+{"query_id": "757703", "split": "dev", "relevant_ids": ["137175"]}
+{"query_id": "758177", "split": "dev", "relevant_ids": ["37660"]}
+{"query_id": "762502", "split": "dev", "relevant_ids": ["123467"]}
+{"query_id": "762767", "split": "dev", "relevant_ids": ["503013"]}
+{"query_id": "763093", "split": "dev", "relevant_ids": ["27139"]}
+{"query_id": "763201", "split": "dev", "relevant_ids": ["152391"]}
+{"query_id": "763347", "split": "dev", "relevant_ids": ["6127"]}
+{"query_id": "765885", "split": "dev", "relevant_ids": ["98109"]}
+{"query_id": "766266", "split": "dev", "relevant_ids": ["590543"]}
+{"query_id": "766961", "split": "dev", "relevant_ids": ["450262"]}
+{"query_id": "767359", "split": "dev", "relevant_ids": ["166994"]}
+{"query_id": "767387", "split": "dev", "relevant_ids": ["544002"]}
+{"query_id": "767522", "split": "dev", "relevant_ids": ["68956", "457117"]}
+{"query_id": "767600", "split": "dev", "relevant_ids": ["101515"]}
+{"query_id": "768310", "split": "dev", "relevant_ids": ["276574"]}
+{"query_id": "768510", "split": "dev", "relevant_ids": ["315255"]}
+{"query_id": "768759", "split": "dev", "relevant_ids": ["554331"]}
+{"query_id": "771510", "split": "dev", "relevant_ids": ["107851"]}
+{"query_id": "771795", "split": "dev", "relevant_ids": ["530841", "632423"]}
+{"query_id": "772025", "split": "dev", "relevant_ids": ["204780"]}
+{"query_id": "772058", "split": "dev", "relevant_ids": ["335992"]}
+{"query_id": "772126", "split": "dev", "relevant_ids": ["396904"]}
+{"query_id": "772204", "split": "dev", "relevant_ids": ["186466"]}
+{"query_id": "772568", "split": "dev", "relevant_ids": ["247247"]}
