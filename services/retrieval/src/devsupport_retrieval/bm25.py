@@ -4,6 +4,7 @@ import argparse
 import os
 import re
 import shutil
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -79,6 +80,20 @@ def escape_query(query: str) -> str:
     return _WS_RE.sub(" ", escaped).strip()
 
 
+def _commit_with_retry(writer: tantivy.IndexWriter, *, attempts: int = 5) -> None:
+    """Retry transient Windows file-locking errors (Access denied / os error 5) on commit."""
+    for attempt in range(attempts):
+        try:
+            writer.commit()
+            return
+        except ValueError as exc:
+            msg = str(exc)
+            is_lock_err = "Access is denied" in msg or "os error 5" in msg
+            if not is_lock_err or attempt + 1 >= attempts:
+                raise
+            time.sleep(0.25 * (2**attempt))
+
+
 def build_index_from_records(
     records: Iterable[IndexRecord],
     index_dir: str | Path | None = None,
@@ -86,6 +101,7 @@ def build_index_from_records(
     tokenizer_name: str = "default",
     commit_every: int = DEFAULT_COMMIT_BATCH,
     heap_size: int = DEFAULT_HEAP_SIZE,
+    num_threads: int = 0,
     overwrite: bool = True,
 ) -> tuple[tantivy.Index, int]:
     """Build a Tantivy index from an iterable of IndexRecord objects.
@@ -95,6 +111,8 @@ def build_index_from_records(
     """
     if commit_every < 1:
         raise ValueError("commit_every must be at least 1")
+    if num_threads < 0:
+        raise ValueError("num_threads must be non-negative")
 
     schema = build_schema(tokenizer_name=tokenizer_name)
     path_str: str | None = None
@@ -106,7 +124,7 @@ def build_index_from_records(
         path_str = str(target)
 
     index = tantivy.Index(schema, path=path_str, reuse=not overwrite)
-    writer = index.writer(heap_size=heap_size)
+    writer = index.writer(heap_size=heap_size, num_threads=num_threads)
     indexed = 0
     since_commit = 0
     try:
@@ -115,15 +133,18 @@ def build_index_from_records(
             indexed += 1
             since_commit += 1
             if since_commit >= commit_every:
-                writer.commit()
+                _commit_with_retry(writer)
                 since_commit = 0
         if since_commit > 0 or indexed == 0:
-            writer.commit()
+            _commit_with_retry(writer)
         writer.wait_merging_threads()
     except Exception:
         writer.rollback()
         raise
     finally:
+        close_records = getattr(records, "close", None)
+        if callable(close_records):
+            close_records()
         del writer
 
     index.reload()
@@ -190,6 +211,7 @@ def build_index_from_postgres(
     cutoff: datetime | None = None,
     tokenizer_name: str = "default",
     commit_every: int = DEFAULT_COMMIT_BATCH,
+    num_threads: int = 0,
 ) -> tuple[tantivy.Index, int]:
     """Stream active chunks from Postgres via a server-side cursor into Tantivy."""
     records = _iter_postgres_records(conn, site=site, cutoff=cutoff)
@@ -198,6 +220,7 @@ def build_index_from_postgres(
         index_dir=index_dir,
         tokenizer_name=tokenizer_name,
         commit_every=commit_every,
+        num_threads=num_threads,
         overwrite=True,
     )
 
@@ -348,6 +371,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     build_cmd.add_argument("--cutoff", type=_parse_iso_datetime, default=None)
     build_cmd.add_argument("--tokenizer", default="default")
     build_cmd.add_argument("--commit-every", type=int, default=DEFAULT_COMMIT_BATCH)
+    build_cmd.add_argument("--num-threads", type=int, default=0)
     build_cmd.add_argument("--dsn", default=os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL))
 
     search_cmd = subparsers.add_parser("search", help="Query an existing index")
@@ -367,6 +391,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cutoff=args.cutoff,
                 tokenizer_name=args.tokenizer,
                 commit_every=args.commit_every,
+                num_threads=args.num_threads,
             )
         print(f"Indexed {count} chunks for site={args.site} into {args.index_dir}")
         return 0

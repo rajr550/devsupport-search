@@ -34,6 +34,7 @@ class HelperTests(unittest.TestCase):
     def test_parse_tags_handles_hyphens_dots_and_plus(self) -> None:
         self.assertEqual(parse_tags("<docker><ci-cd>"), ["docker", "ci-cd"])
         self.assertEqual(parse_tags("<c++><.net>"), ["c++", ".net"])
+        self.assertEqual(parse_tags("|linux|ci-cd|c++|.net|"), ["linux", "ci-cd", "c++", ".net"])
 
     def test_parse_tags_empty_inputs(self) -> None:
         self.assertEqual(parse_tags(None), [])

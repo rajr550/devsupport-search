@@ -82,10 +82,13 @@ class ParseStats:
 
 
 def parse_tags(raw: str | None) -> list[str]:
-    """Turn ``<docker><ci-cd>`` into ``['docker', 'ci-cd']``."""
+    """Turn ``<docker><ci-cd>`` or ``|docker|ci-cd|`` into ``['docker', 'ci-cd']``."""
     if not raw:
         return []
-    return _TAG_PATTERN.findall(raw)
+    stripped = raw.strip()
+    if "|" in stripped and "<" not in stripped:
+        return [tag for tag in stripped.split("|") if tag]
+    return _TAG_PATTERN.findall(stripped)
 
 
 def parse_timestamp(value: str) -> datetime:

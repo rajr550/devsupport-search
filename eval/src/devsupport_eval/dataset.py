@@ -135,15 +135,23 @@ def build_eval_dataset(
           AND t.post_type = 1
           AND t.deleted_at IS NULL
           AND t.created_at < %s
-          AND EXISTS (
-              SELECT 1
-              FROM chunks c
-              WHERE c.site = t.site
-                AND (c.post_id = t.post_id OR c.post_id IN (
-                    SELECT a.post_id FROM posts a
-                    WHERE a.site = t.site AND a.parent_id = t.post_id AND a.deleted_at IS NULL
-                ))
-                AND c.status != 'tombstoned'
+          AND (
+              EXISTS (
+                  SELECT 1
+                  FROM chunks c
+                  WHERE c.site = t.site
+                    AND c.post_id = t.post_id
+                    AND c.status != 'tombstoned'
+              )
+              OR EXISTS (
+                  SELECT 1
+                  FROM posts a
+                  JOIN chunks c ON c.site = a.site AND c.post_id = a.post_id
+                  WHERE a.site = t.site
+                    AND a.parent_id = t.post_id
+                    AND a.deleted_at IS NULL
+                    AND c.status != 'tombstoned'
+              )
           )
         ORDER BY q.created_at ASC, q.post_id ASC, t.post_id ASC
         """,
