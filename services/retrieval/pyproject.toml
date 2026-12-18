@@ -9,7 +9,7 @@ description = "BM25 and hybrid retrieval components for DevSupport Search"
 requires-python = ">=3.11"
 dependencies = [
     "psycopg[binary]>=3.2",
-    "tantivy>=0.27",
+    "tantivy>=0.27,<0.28",
 ]
 
 [tool.setuptools.packages.find]
