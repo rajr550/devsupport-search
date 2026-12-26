@@ -65,7 +65,7 @@ jobs:
       - name: Install CMake, Ninja, clang-format, and GoogleTest
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build clang-format libgtest-dev
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang-format libgtest-dev libgrpc++-dev libprotobuf-dev protobuf-compiler-grpc pkg-config
 
       - name: Check C++ formatting
         run: |
@@ -73,8 +73,30 @@ jobs:
 
       - name: Configure and build C++ engine
         run: |
-          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          cmake --build engine/build
+          cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_GRPC=ON
+          cmake --build engine/build -j2
 
       - name: Run C++ tests
         run: ctest --test-dir engine/build --output-on-failure
+
+      - name: Address and undefined behavior sanitizers
+        run: |
+          cmake -S engine -B engine/san/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
+          cmake --build engine/san/build -j2
+          UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir engine/san/build --output-on-failure
+
+      - name: Check concurrent searches with ThreadSanitizer
+        run: |
+          cmake -S engine -B engine/race/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -fno-pie -no-pie"
+          cmake --build engine/race/build -j2
+          TSAN_OPTIONS=halt_on_error=1 engine/race/build/devsupport_engine_tests --gtest_filter=HnswTest.ReadersCanSearchDuringInsertion
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: npm --prefix web run build

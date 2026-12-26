@@ -1,0 +1,80 @@
+name: devsupport
+services:
+  vector:
+    build:
+      context: ..
+      dockerfile: engine/Dockerfile
+    image: devsupport-engine:${TAG:-local}
+    volumes: [vectors:/index]
+    restart: unless-stopped
+  api:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    image: devsupport-api:${TAG:-local}
+    ports: ["127.0.0.1:8080:8000"]
+    environment: &common
+      DATABASE_URL: postgresql://${POSTGRES_USER:-devsupport}:${POSTGRES_PASSWORD:-devsupport}@postgres:5432/${POSTGRES_DB:-devsupport}
+      REDIS_URL: redis://redis:6379/0
+      VECTOR_HOST: vector:50051
+      INDEX_VERSION: "2"
+      TRACE_LOCAL: ${TRACE_LOCAL:-0}
+      PRELOAD_SEARCH: "1"
+      DS_LLM_ENABLED: ${DS_LLM_ENABLED:-1}
+      ORT_THREADS: 2
+    volumes:
+      - ../data/models:/app/data/models:ro
+      # Tantivy readers must acquire a filesystem lock.
+      - ../data/all-keywords:/app/data/live
+    restart: unless-stopped
+  indexer:
+    profiles: ["ingest"]
+    image: devsupport-api:${TAG:-local}
+    environment: *common
+    volumes:
+      - ../data/models:/app/data/models:ro
+      - ../data/all-keywords:/app/data/live
+    command: [python, -m, devsupport_retrieval.indexer, --sites, devops, unix, --watch, "600"]
+  backfill:
+    profiles: ["bulk"]
+    restart: "on-failure:10"
+    image: devsupport-api:${TAG:-local}
+    environment: *common
+    volumes:
+      - ../data/models:/app/data/models:ro
+      - ../data/encoded:/app/data/encoded:ro
+      - ../data/all-keywords:/app/data/live
+    command: [python, scripts/import_vectors.py]
+  prometheus:
+    restart: unless-stopped
+    profiles: ["observe"]
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+  jaeger:
+    restart: unless-stopped
+    profiles: ["observe"]
+    image: jaegertracing/all-in-one:1.62.0
+    ports: ["127.0.0.1:16686:16686"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "500"
+  grafana:
+    restart: unless-stopped
+    profiles: ["observe"]
+    image: grafana/grafana:12.1.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana:/etc/grafana/provisioning:ro
+volumes:
+  vectors:
+    name: devsupport-vector-v1

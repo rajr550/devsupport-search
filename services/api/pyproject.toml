@@ -11,7 +11,15 @@ dependencies = [
     "fastapi>=0.115",
     "pydantic>=2.10",
     "uvicorn>=0.32",
+    "redis>=5,<9",
+    "prometheus-client>=0.21,<1",
+    "opentelemetry-sdk>=1.29,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.29,<2",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+devsupport_api = ["static/*"]

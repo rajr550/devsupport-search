@@ -48,6 +48,11 @@ eval/data/*/qrels.jsonl
 # Secrets and local environment
 .env
 .env.*
+*.key
+*.dump.enc
+/web/node_modules/
+/services/api/src/devsupport_api/static/
+/deploy/.env*
 !.env.example
 
 # OS / Editors

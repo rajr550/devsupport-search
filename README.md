@@ -2,7 +2,13 @@
 
 Search and cited Q&A over developer forums, built on a custom C++20 HNSW vector index.
 
-> **Status:** Week 2 complete (`v0.2-baseline` BM25 baseline + evaluation harness). See the [Design Document](docs/design.md) for the full architecture and the [Baseline Report](docs/baseline.md) for Week 2 measurements.
+Keyword search covers 1,019,961 active passages from the 2024 Unix & Linux and DevOps Stack Exchange dumps on the development machine. The UI reports how many passages are also searchable through the C++20 HNSW index as the resumable vector import progresses. The [BM25 baseline](docs/baseline.md) uses a separate time-limited corpus.
+
+**Search** returns ranked posts with excerpts, tags, attribution and links. **Ask** selects a passage from a retrieved answer, cites it and lists related posts. When it cannot identify evidence it abstains. Try Bash redirection, Linux file permissions, Docker networks, Ansible or Jenkins. The app works on a local snapshot and does not crawl the live web.
+
+**[Open the demo](http://127.0.0.1:8080/) · [Setup and recovery](docs/runbook.md) · [Engine benchmarks](docs/ann.md) · [Retrieval comparison](docs/week5-results.md) · [Verification and limits](docs/local-release.md)**
+
+Postgres holds posts, links, attribution and chunks. Redpanda carries replay events to the cleaner. A resumable worker reads visible chunks from Postgres and updates the two indexes. Redis holds short-lived search candidates and request limits. FastAPI checks current source visibility before returning results to the React interface.
 
 ## Repository Layout
 
@@ -12,6 +18,9 @@ Search and cited Q&A over developer forums, built on a custom C++20 HNSW vector 
 ├── engine/         # Custom C++20 HNSW vector index, WAL/snapshots, gRPC proto
 ├── eval/           # Offline retrieval evaluation harness, time-split datasets, CI smoke fixture
 ├── infra/          # Database schema, deployment, and observability configuration
+├── deploy/         # Loopback-only Docker deployment, Grafana, Prometheus and alerts
+├── scripts/        # Model downloads, access keys, backup and recovery checks
+├── web/            # React search and cited answer interface
 └── services/
     ├── api/        # FastAPI query service (/v1/search, /v1/ask, /v1/feedback)
     ├── retrieval/  # Tantivy BM25 index builder and question-collapsed search

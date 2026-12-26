@@ -1,0 +1,6 @@
+{
+"name":"devsupport-ui","private":true,"type":"module",
+"scripts":{"build":"tsc --noEmit && vite build"},
+"dependencies":{"react":"^19.0.0","react-dom":"^19.0.0","lucide-react":"^0.562.0"},
+"devDependencies":{"@types/react":"^19","@types/react-dom":"^19","typescript":"^5.8","@tailwindcss/vite":"^4.1","tailwindcss":"^4.1","vite":"^7.2"}
+}

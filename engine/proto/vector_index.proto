@@ -7,6 +7,7 @@ service VectorIndex {
   rpc Delete(DeleteRequest) returns (DeleteResponse);
   rpc Search(SearchRequest) returns (SearchResponse);
   rpc Snapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc Compact(CompactRequest) returns (CompactResponse);
   rpc Stats(StatsRequest) returns (StatsResponse);
 }
 
@@ -48,6 +49,8 @@ message SearchResponse {
 }
 
 message SnapshotRequest {}
+message CompactRequest {}
+message CompactResponse { uint64 last_applied_seqno = 1; }
 
 message SnapshotResponse {
   string path = 1;

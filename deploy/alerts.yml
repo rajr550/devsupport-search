@@ -1,0 +1,12 @@
+groups:
+  - name: search
+    rules:
+      - alert: SearchUnavailable
+        expr: up{job="devsupport"} == 0
+        for: 1m
+      - alert: SearchLatency
+        expr: histogram_quantile(0.99, sum by(le) (rate(search_latency_seconds_bucket{endpoint="/v1/search"}[5m]))) > 0.3
+        for: 5m
+      - alert: RetrievalDegraded
+        expr: increase(degraded_total[5m]) > 0
+        for: 1m

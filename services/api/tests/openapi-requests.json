@@ -1,0 +1,75 @@
+{
+  "/v1/ask": {
+    "request": {
+      "$ref": "#/components/schemas/Ask"
+    },
+    "statuses": [
+      "200",
+      "422"
+    ]
+  },
+  "/v1/feedback": {
+    "request": {
+      "$ref": "#/components/schemas/Feedback"
+    },
+    "statuses": [
+      "204",
+      "422"
+    ]
+  },
+  "/v1/search": {
+    "request": {
+      "$ref": "#/components/schemas/Search"
+    },
+    "statuses": [
+      "200",
+      "422"
+    ]
+  },
+  "models": {
+    "Ask": {
+      "fields": [
+        "max_sources",
+        "question",
+        "site",
+        "stream"
+      ],
+      "required": [
+        "question"
+      ]
+    },
+    "Feedback": {
+      "fields": [
+        "comment",
+        "post_id",
+        "query_id",
+        "rating",
+        "site"
+      ],
+      "required": [
+        "query_id",
+        "rating"
+      ]
+    },
+    "Filters": {
+      "fields": [
+        "created_after",
+        "tags"
+      ],
+      "required": []
+    },
+    "Search": {
+      "fields": [
+        "filters",
+        "k",
+        "mode",
+        "query",
+        "rerank",
+        "site"
+      ],
+      "required": [
+        "query"
+      ]
+    }
+  }
+}
