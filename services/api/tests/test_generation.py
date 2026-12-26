@@ -11,6 +11,8 @@ import pytest
 import redis
 
 from devsupport_api import generation as g
+from devsupport_api.conversations import prepare
+from devsupport_api.main import Ask
 
 QUOTE = "Use find to list the files owned by a user."
 CODE = "find /tmp -user sam"
@@ -72,6 +74,57 @@ def app(monkeypatch):
         question, [], user, version, lambda: state.store, lambda: nullcontext(db)
     )
     return state
+
+
+def test_size_notice():
+    q = "Can I limit it to files larger than 100 MB?"
+    assert "100 MB" in g.example_notice(q, [{"evidence": "find . -size +10000k"}])
+    assert not g.example_notice(q, [{"evidence": "Files over 100MB."}])
+    assert not g.example_notice("How do I list files?", [{"evidence": "find ."}])
+    assert not g.example_notice(q, [])
+
+
+def test_local_chat_skips_provider_and_budget(app, monkeypatch):
+    def fail(*_):
+        pytest.fail("local-only request reserved Groq budget")
+
+    monkeypatch.setattr(g, "reserve", fail)
+    data = g.respond("find files", [], "alice", 1, lambda: app.store, None, False)
+    assert data["generation_status"] == "local_only" and not app.calls
+
+
+def test_followup_uses_one_call_and_reuses_verified_result(app):
+    import uuid
+
+    cid, last = uuid.uuid4(), uuid.uuid4()
+    app.store.get = lambda _: json.dumps(
+        {
+            "turn": str(last),
+            "questions": ["List files by owner"],
+            "labels": [45],
+            "use_ai": True,
+        }
+    )
+    body = Ask(conversation_id=cid, previous_turn=last, question="And how about in /tmp?")
+    ctx = prepare(body, "demo", lambda: app.store)
+    assert not app.calls
+    app.store.get = app.cache.get
+    for expected in ("generated", "hit"):
+        result = g.respond(
+            ctx.query,
+            [],
+            "demo",
+            1,
+            lambda: app.store,
+            lambda: nullcontext(SimpleNamespace(execute=lambda *_: None)),
+            True,
+            ctx.prompt,
+        )
+        assert result["generation_status"] == expected
+    (request,) = app.calls
+    msg = json.loads(json.loads(request.content)["messages"][1]["content"])
+    assert "List files by owner" in msg["question"] and body.question in msg["question"]
+    assert str(cid) not in msg["question"] and len(msg["sources"]) <= 3
 
 
 def test_opt_in(app, monkeypatch, tmp_path):

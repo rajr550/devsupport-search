@@ -25,8 +25,9 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from devsupport_api import conversations
+from devsupport_api.generation import example_notice, secret, sensitive
 from devsupport_api.generation import respond as answer
-from devsupport_api.generation import secret
 from devsupport_retrieval import search
 from devsupport_workers.cleaning import scrub_pii
 
@@ -70,8 +71,15 @@ class Search(Body):
     filters: Filters = Field(default_factory=Filters)
 
 
+class Chat(Body):
+    conversation_id: uuid.UUID
+
+
 class Ask(Body):
     question: str = Field(min_length=1, max_length=1000)
+    conversation_id: uuid.UUID | None = None
+    previous_turn: uuid.UUID | None = None
+    use_ai: bool = True
     site: str | None = Field(None, pattern="^[a-z0-9-]{1,48}$")
     max_sources: int = Field(default=5, ge=1, le=10)
     stream: bool = False
@@ -151,7 +159,7 @@ def authorize(request):
     return key
 
 
-def run(request, key, body):
+def run(request, key, body, *, prior_labels=(), original=None):
     started = time.perf_counter()
     version = os.getenv("INDEX_VERSION", "1")
     rank_key = (
@@ -182,6 +190,12 @@ def run(request, key, body):
             except redis.RedisError:
                 failed.add("redis")
     timings = {"retrieve": search.elapsed(started)}
+    if prior_labels:
+        # Recheck earlier citations against current visibility, site and reranking.
+        # Never put conversation-specific candidates into the shared ranking cache.
+        ranked = [(label, 0.0, {"previous": 1}) for label in prior_labels] + [
+            item for item in ranked if item[0] not in prior_labels
+        ]
     t = time.perf_counter()
     with span("hydrate"), connect() as conn:
         results = search.hydrate(
@@ -219,7 +233,11 @@ def run(request, key, body):
                 qid,
                 key,
                 request.url.path,
-                scrub_pii(body.query)[0],
+                (
+                    "[private question]"
+                    if original and sensitive(original)
+                    else scrub_pii(original or body.query)[0]
+                ),
                 int(timings["total"]),
                 Jsonb(timings),
                 [x["label"] for x in results],
@@ -296,6 +314,8 @@ def create_app():
             log.error("request %s failed (%s)", req.state.id, type(exc).__name__)
             resp = error(req, 500, "Request failed")
         resp.headers["X-Request-Id"] = req.state.id
+        if req.url.path == "/v1/ask":
+            resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Content-Security-Policy"] = (
@@ -349,24 +369,42 @@ def create_app():
     def find(request: Request, body: Search):
         return run(request, authorize(request), body)
 
+    @app.delete("/v1/ask", status_code=204)
+    def clear_chat(request: Request, body: Chat):
+        key = authorize(request)
+        try:
+            cache().delete(conversations.session_key(key, body.conversation_id))
+        except redis.RedisError as exc:
+            raise HTTPException(503, "Could not clear chat. Try again.") from exc
+        return Response(status_code=204)
+
     @app.post("/v1/ask")
     def ask(request: Request, body: Ask):
         key = authorize(request)
+        if body.previous_turn and not body.conversation_id:
+            raise HTTPException(422, "A follow-up needs a conversation ID.")
         if not generation_lock.acquire(blocking=False):
             raise HTTPException(503, "Answer queue busy")
         try:
+            ctx = conversations.prepare(body, key, cache)
             payload = run(
-                request, key, Search(query=body.question, site=body.site, k=body.max_sources)
+                request,
+                key,
+                Search(query=ctx.query, site=body.site, k=body.max_sources),
+                prior_labels=ctx.labels,
+                original=body.question,
             )
             try:
                 task = answer_pool.submit(
                     answer,
-                    body.question,
+                    ctx.query,
                     payload["results"],
                     key,
                     payload["index_version"],
                     cache,
                     connect,
+                    body.use_ai and ctx.status != "unavailable",
+                    ctx.prompt,
                 )
                 try:
                     with span("select_citation"):
@@ -386,6 +424,11 @@ def create_app():
                 )
             if payload["abstained"]:
                 abstentions.inc()
+            payload["example_notice"] = example_notice(body.question, payload["citations"])
+            ctx.save(body, payload)
+            payload["context_status"] = ctx.status
+            if body.conversation_id:
+                payload["conversation_id"] = str(body.conversation_id)
         finally:
             generation_lock.release()
         if not body.stream:

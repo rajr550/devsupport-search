@@ -11,12 +11,13 @@ SNAPSHOT = Path(__file__).with_name("openapi-requests.json")
 def contract():
     schema = app.openapi()
     return {
-        route: {
-            "request": op["post"]["requestBody"]["content"]["application/json"]["schema"],
-            "statuses": sorted(op["post"]["responses"]),
+        (route if method == "post" else f"{method.upper()} {route}"): {
+            "request": operation["requestBody"]["content"]["application/json"]["schema"],
+            "statuses": sorted(operation["responses"]),
         }
         for route, op in schema["paths"].items()
         if route.startswith("/v1/")
+        for method, operation in op.items()
     } | {
         "models": {
             name: {
@@ -24,7 +25,7 @@ def contract():
                 "fields": sorted(model["properties"]),
             }
             for name, model in schema["components"]["schemas"].items()
-            if name in {"Search", "Ask", "Feedback", "Filters"}
+            if name in {"Search", "Ask", "Chat", "Feedback", "Filters"}
         }
     }
 

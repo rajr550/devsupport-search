@@ -8,6 +8,8 @@ Keyword search covers 1,019,961 active passages from the 2024 Unix & Linux and D
 
 **[Open the demo](http://127.0.0.1:8080/) · [Setup and recovery](docs/runbook.md) · [Engine benchmarks](docs/ann.md) · [Retrieval comparison](docs/week5-results.md) · [Verification and limits](docs/local-release.md)**
 
+Ask supports temporary follow-up conversations. Try “How can I find files owned by a particular user in Linux?” followed by “What if I only want files larger than 100 MB?” Switch off **AI answers** for local excerpts with zero provider requests. Chats in the current page disappear on refresh or after 30 minutes idle. See the [saved history deployment plan](docs/chat-history-plan.md).
+
 Postgres holds posts, links, attribution and chunks. Redpanda carries replay events to the cleaner. A resumable worker reads visible chunks from Postgres and updates the two indexes. Redis holds short-lived search candidates and request limits. FastAPI checks current source visibility before returning results to the React interface.
 
 ## Repository Layout

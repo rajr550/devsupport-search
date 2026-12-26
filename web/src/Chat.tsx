@@ -1,0 +1,443 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  ArrowUp,
+  Plus,
+  Trash2,
+  ThumbsUp,
+  ThumbsDown,
+} from "lucide-react";
+import { Answer, Card, type Result } from "./Results";
+import "./chat.css";
+
+type Props = {
+  token: string;
+  site: string;
+  visible: boolean;
+  configured?: boolean;
+  needsKey: () => void;
+  setBusy: (b: boolean) => void;
+  setHasTurns: (b: boolean) => void;
+};
+type Turn = { question: string; data: Result };
+type Thread = { id: string; turns: Turn[]; updated: number };
+const blank = (): Thread => ({
+  id: crypto.randomUUID(),
+  turns: [],
+  updated: Date.now(),
+});
+const examples = [
+  "How can I find files owned by a particular user in Linux?",
+  "How do I redirect stderr to a file in Bash?",
+  "How can I run Jenkins in Docker?",
+];
+const debug = new URLSearchParams(location.search).has("debug");
+const lifetime = 30 * 60 * 1000;
+
+function Reply({
+  turn,
+  vote,
+}: {
+  turn: Turn;
+  vote: (id: string, rating: number) => Promise<void>;
+}) {
+  const { data, question } = turn;
+  const [voted, setVoted] = useState(false);
+  const [sending, setSending] = useState(false);
+  async function rate(rating: number) {
+    setSending(true);
+    try {
+      await vote(data.query_id, rating);
+      setVoted(true);
+    } catch {
+      setVoted(false);
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <section className="turn">
+      <div className="question">{question}</div>
+      <article className="answer">
+        <div className="answer-title">
+          <strong>
+            {data.answer_type === "generated"
+              ? "AI answer"
+              : data.citations?.length
+                ? "Stack Exchange excerpt"
+                : "No verified excerpt"}
+          </strong>
+          {data.context_status === "follow_up" && <span>Follow-up</span>}
+          {data.answer_cache === "hit" && <span>Cached</span>}
+        </div>
+        {data.example_notice && (
+          <p className="example-notice">{data.example_notice}</p>
+        )}
+        <Answer text={data.answer || ""} />
+        {data.citations?.map((h) => (
+          <div className="citation" key={h.label}>
+            <a href={h.url} target="_blank" rel="noopener noreferrer">
+              [{h.n}] {h.title} <ArrowUpRight size={14} />
+            </a>
+            <footer>
+              <a href={h.owner_url}>{h.owner_display_name}</a> · {h.site} ·{" "}
+              <a href={h.license_url}>{h.content_license}</a>
+            </footer>
+            {data.answer_type === "generated" && (
+              <details>
+                <summary>View supporting passage</summary>
+                <Answer text={h.evidence} />
+              </details>
+            )}
+          </div>
+        ))}
+      </article>
+      {data.context_status === "isolated" && (
+        <p className="summary">
+          This question was kept out of chat memory because it was long or
+          contained a sensitive pattern.
+        </p>
+      )}
+      {["changed", "unavailable"].includes(data.context_status || "") && (
+        <p role="alert">
+          Chat memory is unavailable. Start a new chat to continue.
+        </p>
+      )}
+      {["rate_limited", "budget", "cooldown"].includes(
+        data.generation_status || "",
+      ) && (
+        <p className="summary">
+          AI is paused to protect the free quota. You can keep using excerpts.
+        </p>
+      )}
+      {debug && (
+        <pre>
+          {JSON.stringify(
+            {
+              context: data.context_status,
+              generation: data.generation_status,
+              cache: data.answer_cache,
+              ...data.timings_ms,
+            },
+            null,
+            2,
+          )}
+        </pre>
+      )}
+      <div className="turn-footer">
+        {!!data.results.length && (
+          <details className="matches" open={!data.citations?.length}>
+            <summary>{data.results.length} related posts</summary>
+            {data.results.map((h) => (
+              <Card key={h.label} hit={h} />
+            ))}
+          </details>
+        )}
+        <div className="vote">
+          {voted ? (
+            "Thanks for your feedback."
+          ) : (
+            <>
+              Helpful?
+              <button
+                aria-label="Yes"
+                disabled={sending}
+                onClick={() => rate(1)}
+              >
+                <ThumbsUp size={15} />
+              </button>
+              <button
+                aria-label="No"
+                disabled={sending}
+                onClick={() => rate(-1)}
+              >
+                <ThumbsDown size={15} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function Chat({
+  token,
+  site,
+  visible,
+  configured,
+  needsKey,
+  setBusy,
+  setHasTurns,
+}: Props) {
+  const [thread, setThread] = useState<Thread>(blank);
+  const [others, setOthers] = useState<Thread[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [ai, setAi] = useState(
+    () => sessionStorage.getItem("ask-ai") !== "off",
+  );
+  const input = useRef<HTMLInputElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
+  const cancel = useRef<AbortController | null>(null);
+  const busy = !!pending || deleting;
+  const last = thread.turns.at(-1);
+  const useAI = ai && configured === true;
+  useEffect(() => {
+    setHasTurns(!!last);
+  }, [last, setHasTurns]);
+  useEffect(() => () => cancel.current?.abort(), []);
+  useEffect(() => {
+    if (!visible || (!last && !pending)) return;
+    const latest = messages.current?.lastElementChild;
+    if (!latest) return;
+    const align = () => latest.scrollIntoView({ block: "start" });
+    align();
+    // The Markdown bundle can load after the first answer has been committed.
+    if (pending || latest.querySelector(".answer-body")) return;
+    const observer = new MutationObserver(() => {
+      if (latest.querySelector(".answer-body")) {
+        align();
+        observer.disconnect();
+      }
+    });
+    observer.observe(latest, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [last, pending, visible]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const cutoff = Date.now() - lifetime;
+      setOthers((old) => old.filter((t) => t.updated > cutoff));
+      if (!busy && last && thread.updated <= cutoff) {
+        setThread(blank());
+        setNotice("Chat expired after 30 minutes. Start with a full question.");
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [thread.updated, busy, last]);
+  function switchTo(next: Thread) {
+    setOthers((old) => [
+      ...(last ? [thread] : []),
+      ...old.filter((t) => t.id !== next.id),
+    ]);
+    setThread(next);
+    setDraft("");
+    setNotice("");
+    input.current?.focus();
+  }
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: "Bearer " + token,
+  };
+  async function clear() {
+    if (
+      !last ||
+      busy ||
+      !window.confirm("Clear this conversation and its follow-up context?")
+    )
+      return;
+    setDeleting(true);
+    setBusy(true);
+    try {
+      const r = await fetch("/v1/ask", {
+        method: "DELETE",
+        headers,
+        body: JSON.stringify({ conversation_id: thread.id }),
+      });
+      if (!r.ok) throw Error();
+      setThread(blank());
+      setNotice("");
+      setDraft("");
+    } catch {
+      setNotice("Could not clear this chat. Please try again.");
+    } finally {
+      setDeleting(false);
+      setBusy(false);
+    }
+  }
+  async function vote(query_id: string, rating: number) {
+    const r = await fetch("/v1/feedback", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query_id, rating }),
+    });
+    if (!r.ok) {
+      setNotice("Couldn't save feedback.");
+      throw Error();
+    }
+  }
+  async function send(value: string) {
+    const question = value.trim();
+    if (!question || busy) return;
+    if (!token) {
+      setDraft(question);
+      needsKey();
+      setNotice("Enter your DevSupport key first.");
+      return;
+    }
+    if (/gsk_/i.test(question) || token.startsWith("gsk_")) {
+      setNotice("Keep Groq keys on the server.");
+      return;
+    }
+    if (last && Date.now() - thread.updated >= lifetime) {
+      setNotice("Chat expired. Choose New chat and restate your question.");
+      return;
+    }
+    const controller = new AbortController();
+    cancel.current = controller;
+    setPending(question);
+    setBusy(true);
+    setNotice("");
+    setDraft("");
+    try {
+      const r = await fetch("/v1/ask", {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          question,
+          site: site || null,
+          conversation_id: thread.id,
+          previous_turn: last?.data.query_id,
+          use_ai: useAI,
+        }),
+      });
+      if (r.status === 401) needsKey();
+      const data = await r.json();
+      if (!r.ok)
+        throw Error(data.error?.message || "Ask failed. Please retry.");
+      setThread({
+        ...thread,
+        updated: Date.now(),
+        turns: [...thread.turns, { question, data }],
+      });
+    } catch (e) {
+      setDraft(question);
+      setNotice(
+        controller.signal.aborted
+          ? "Stopped waiting. A request already sent may still count."
+          : (e as Error).message,
+      );
+    } finally {
+      setBusy(false);
+      setPending("");
+      cancel.current = null;
+      input.current?.focus();
+    }
+  }
+  if (!visible) return null;
+  return (
+    <section className="chat" aria-label="Conversation">
+      <div className="chat-controls">
+        <button disabled={busy || !last} onClick={() => switchTo(blank())}>
+          <Plus size={16} />
+          New chat
+        </button>
+        {!!others.length && (
+          <select
+            aria-label="Chats in this tab"
+            value=""
+            disabled={busy}
+            onChange={(e) => {
+              const t = others.find((x) => x.id === e.target.value);
+              if (t) switchTo(t);
+            }}
+          >
+            <option value="" disabled>
+              Other chats ({others.length})
+            </option>
+            {others.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.turns[0].question.slice(0, 50)}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="push" disabled={busy || !last} onClick={clear}>
+          <Trash2 size={15} />
+          Clear chat
+        </button>
+      </div>
+      {!last && !pending && (
+        <aside>
+          <h3>Try a question</h3>
+          {examples.map((q) => (
+            <button key={q} onClick={() => send(q)}>
+              {q}
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+        </aside>
+      )}
+      <div ref={messages} role="log" aria-label="Messages" aria-live="polite">
+        {thread.turns.map((t) => (
+          <Reply key={t.data.query_id} turn={t} vote={vote} />
+        ))}
+        {pending && (
+          <section className="turn">
+            <div className="question">{pending}</div>
+            <div className="thinking">
+              Checking sources…{" "}
+              <button onClick={() => cancel.current?.abort()}>Cancel</button>
+            </div>
+          </section>
+        )}
+      </div>
+      <div className="composer">
+        {notice && <p role="alert">{notice}</p>}
+        <form
+          className="box"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(draft);
+          }}
+        >
+          <input
+            aria-label="Query"
+            ref={input}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            readOnly={busy}
+            maxLength={1000}
+            autoComplete="off"
+            required
+            placeholder={
+              last ? "Ask a follow-up…" : "Ask about Linux or DevOps…"
+            }
+          />
+          <button disabled={busy || !draft.trim()} aria-label="Submit">
+            <ArrowUp size={21} />
+          </button>
+        </form>
+        <div className="chat-policy">
+          <label>
+            <input
+              type="checkbox"
+              checked={useAI}
+              disabled={busy || !configured}
+              onChange={(e) => {
+                setAi(e.target.checked);
+                sessionStorage.setItem(
+                  "ask-ai",
+                  e.target.checked ? "on" : "off",
+                );
+              }}
+            />{" "}
+            AI answers
+          </label>
+          <span>
+            {useAI
+              ? "Groq receives brief question context and excerpts. Avoid secrets."
+              : "Local excerpts only · No Groq requests."}
+          </span>
+        </div>
+        <p className="summary">
+          Chats last until refresh or 30 minutes idle. Changing site or AI mode
+          resets context.
+        </p>
+      </div>
+    </section>
+  );
+}

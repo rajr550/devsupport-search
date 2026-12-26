@@ -26,16 +26,36 @@
       "422"
     ]
   },
+  "DELETE /v1/ask": {
+    "request": {
+      "$ref": "#/components/schemas/Chat"
+    },
+    "statuses": [
+      "204",
+      "422"
+    ]
+  },
   "models": {
     "Ask": {
       "fields": [
+        "conversation_id",
         "max_sources",
+        "previous_turn",
         "question",
         "site",
-        "stream"
+        "stream",
+        "use_ai"
       ],
       "required": [
         "question"
+      ]
+    },
+    "Chat": {
+      "fields": [
+        "conversation_id"
+      ],
+      "required": [
+        "conversation_id"
       ]
     },
     "Feedback": {

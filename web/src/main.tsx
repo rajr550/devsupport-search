@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Terminal,
@@ -12,81 +12,13 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import "./styles.css";
-const MarkdownAnswer = lazy(() => import("./Answer"));
-
-function Answer({ text }: { text: string }) {
-  return (
-    <Suspense fallback={<p>Formatting answer…</p>}>
-      <MarkdownAnswer text={text} />
-    </Suspense>
-  );
-}
-
-type Hit = {
-  site: string;
-  label: number;
-  title: string;
-  url: string;
-  snippet: string;
-  tags: string[];
-  owner_url?: string;
-  owner_display_name: string;
-  content_license: string;
-  license_url: string;
-  sources: Record<string, number>;
-  highlights?: [number, number][];
-};
-type Result = {
-  query_id: string;
-  answer?: string;
-  citations?: (Hit & { n: number; evidence: string })[];
-  answer_type?: "generated" | "excerpt" | "abstained";
-  answer_cache?: string;
-  generation_status?: string;
-  results: Hit[];
-  cache: string;
-  index_version: number;
-  timings_ms: Record<string, number>;
-};
+import { Card, type Result } from "./Results";
+import Chat from "./Chat";
 const params = new URLSearchParams(location.search);
 const about = location.pathname === "/about";
-function Card({ hit: h }: { hit: Hit }) {
-  let pos = 0;
-  const pieces = (h.highlights || []).map(([start, end]) => {
-    const before = h.snippet.slice(pos, start);
-    pos = end;
-    return (
-      <span key={start}>
-        {before}
-        <mark>{h.snippet.slice(start, end)}</mark>
-      </span>
-    );
-  });
-  return (
-    <article>
-      <div className="source">{h.site} · Stack Exchange</div>
-      <h2>
-        <a href={h.url} target="_blank" rel="noopener">
-          {h.title || "Open original post"} <ArrowUpRight size={17} />
-        </a>
-      </h2>
-      <p>
-        {pieces}
-        {h.snippet.slice(pos)}
-      </p>
-      <footer>
-        {h.tags.slice(0, 4).map((t) => (
-          <span key={t}>{t}</span>
-        ))}
-        <a href={h.owner_url}>{h.owner_display_name}</a> ·{" "}
-        <a href={h.license_url}>{h.content_license || "Source terms"}</a>
-      </footer>
-      {params.has("debug") && <code>{JSON.stringify(h.sources)}</code>}
-    </article>
-  );
-}
 function App() {
   const [key, setKey] = useState(sessionStorage.getItem("key") || "");
+  const [draftKey, setDraftKey] = useState(key);
   const [access, setAccess] = useState(false);
   const [q, setQ] = useState(params.get("q") || "");
   const [site, setSite] = useState(params.get("site") || "");
@@ -98,6 +30,8 @@ function App() {
   const [data, setData] = useState<Result>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [hasTurns, setHasTurns] = useState(false);
   const [voted, setVoted] = useState(false);
   const [degraded, setDegraded] = useState("");
   const [coverage, setCoverage] = useState<{
@@ -177,21 +111,19 @@ function App() {
     history.replaceState(null, "", "/?" + url);
     try {
       const r = await post(
-        ask ? "ask" : "search",
-        ask
-          ? { question: query, stream: true, site: site || null }
-          : {
-              query,
-              mode,
-              rerank,
-              site: site || null,
-              filters: {
-                tags: tags
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean),
-              },
-            },
+        "search",
+        {
+          query,
+          mode,
+          rerank,
+          site: site || null,
+          filters: {
+            tags: tags
+              .split(",")
+              .map((t) => t.trim())
+              .filter(Boolean),
+          },
+        },
         cancel.current.signal,
       );
       if (!r.ok) {
@@ -199,24 +131,7 @@ function App() {
         throw Error((await r.json()).error?.message || "Search failed");
       }
       setDegraded(r.headers.get("X-Degraded") || "");
-      if (!ask) {
-        setData(await r.json());
-        return;
-      }
-      const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const events = buffer.split("\n\n");
-        buffer = events.pop()!;
-        for (const event of events) {
-          const [kind, body] = event.split("\n");
-          const payload = JSON.parse(body.slice(6));
-          if (kind === "event: final") setData(payload);
-        }
-      }
+      setData(await r.json());
     } catch (e) {
       if ((e as Error).name !== "AbortError") setStatus((e as Error).message);
     } finally {
@@ -233,7 +148,13 @@ function App() {
           DevSupport
         </a>
         <a href="/about">About</a>
-        <button onClick={() => setAccess(!access)}>
+        <button
+          disabled={chatBusy || busy}
+          onClick={() => {
+            setDraftKey(key);
+            setAccess(!access);
+          }}
+        >
           <KeyRound size={15} />
           {key ? "Access" : "Add key"}
         </button>
@@ -244,14 +165,19 @@ function App() {
             className="access"
             onSubmit={(e) => {
               e.preventDefault();
-              if (key.startsWith("gsk_")) {
-                setKey("");
+              if (draftKey.startsWith("gsk_")) {
+                setDraftKey("");
                 setStatus(
                   "Use a DevSupport key here. Keep Groq keys on the server.",
                 );
                 return;
               }
-              sessionStorage.setItem("key", key);
+              if (draftKey !== key) {
+                setHasTurns(false);
+                setData(undefined);
+              }
+              setKey(draftKey);
+              sessionStorage.setItem("key", draftKey);
               setAccess(false);
               setStatus("");
             }}
@@ -261,11 +187,11 @@ function App() {
               <input
                 type="password"
                 autoComplete="off"
-                value={key}
-                onChange={(e) => setKey(e.target.value.trim())}
+                value={draftKey}
+                onChange={(e) => setDraftKey(e.target.value.trim())}
               />
             </label>
-            <button>Save</button>
+            <button disabled={busy || chatBusy}>Save</button>
           </form>
         )}
         {about ? (
@@ -276,10 +202,10 @@ function App() {
               dump for Unix &amp; Linux and DevOps. This is a local collection,
               so newly published posts and other websites are outside its
               coverage. Keyword and vector rankings can be combined and
-              reranked. When enabled, Ask sends your question and selected
-              passages to Groq to draft a cited answer. Without generation, Ask
-              shows an excerpt or related posts. Check the linked sources before
-              running commands.
+              reranked. When enabled, Ask sends your question, brief prior
+              question context and selected passages to Groq to draft a cited
+              answer. Without generation, Ask shows an excerpt or related posts.
+              Check the linked sources before running commands.
             </p>
             <p>
               Posts remain under the linked CC BY-SA license. Cite the author,
@@ -290,7 +216,10 @@ function App() {
               Search text is scrubbed for common sensitive patterns before
               logging. Queries and feedback stay in the local database until its
               operator runs cleanup. Shared URLs and browser history can include
-              your question. Avoid secrets.
+              your search. Chat transcripts live in this page. Short context in
+              Redis expires after 30 minutes of inactivity. Clearing a chat does
+              not delete the separate query log or cached answers. Avoid
+              secrets.
             </p>
             <a href="https://github.com/rajr550/devsupport-search">
               Project repository ↗
@@ -298,7 +227,9 @@ function App() {
           </section>
         ) : (
           <>
-            <section className={data || busy ? "compact" : "hero"}>
+            <section
+              className={data || busy || (ask && hasTurns) ? "compact" : "hero"}
+            >
               <div className="source">
                 STACK EXCHANGE &nbsp; / &nbsp; UNIX &amp; LINUX + DEVOPS
               </div>
@@ -307,10 +238,15 @@ function App() {
                 {["Search", "Ask"].map((name, i) => (
                   <button
                     key={name}
-                    disabled={busy}
+                    disabled={busy || chatBusy}
                     aria-pressed={ask === !!i}
                     onClick={() => {
                       setAsk(!!i);
+                      setDegraded("");
+                      const u = new URLSearchParams(location.search);
+                      u.set("mode", i ? "ask" : "search");
+                      u.delete("q");
+                      history.replaceState(null, "", "/?" + u);
                       setData(undefined);
                       setStatus("");
                     }}
@@ -328,38 +264,34 @@ function App() {
                   Filters
                 </button>
               </div>
-              <form
-                className="box"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit(q);
-                }}
-              >
-                <input
-                  autoFocus
-                  required
-                  ref={field}
-                  aria-label="Query"
-                  maxLength={1000}
-                  placeholder="How do I deploy a Docker container?"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-                <button disabled={busy} aria-label="Submit">
-                  <ArrowRight />
-                </button>
-              </form>
-              {ask && (
-                <p className="summary">
-                  {coverage && !coverage.generation_configured
-                    ? "Excerpt mode · Answers come directly from Stack Exchange."
-                    : "Ask may send your question and relevant excerpts to Groq. Leave out secrets and private details."}
-                </p>
+              {!ask && (
+                <form
+                  className="box"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submit(q);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    required
+                    ref={field}
+                    aria-label="Query"
+                    maxLength={1000}
+                    placeholder="How do I deploy a Docker container?"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                  />
+                  <button disabled={busy} aria-label="Submit">
+                    <ArrowRight />
+                  </button>
+                </form>
               )}
               {filter && (
                 <div className="filters">
                   <select
                     value={site}
+                    disabled={busy || chatBusy}
                     aria-label="Site"
                     onChange={(e) => setSite(e.target.value)}
                   >
@@ -409,7 +341,23 @@ function App() {
               )}
               {degraded && <p>Limited results · {degraded} unavailable</p>}
             </div>
-            {!data && !busy && (
+            <div hidden={!ask}>
+              <Chat
+                key={key}
+                token={key}
+                site={site}
+                visible={ask}
+                configured={coverage?.generation_configured}
+                needsKey={() => {
+                  setDraftKey(key);
+                  setAccess(true);
+                  window.scrollTo(0, 0);
+                }}
+                setBusy={setChatBusy}
+                setHasTurns={setHasTurns}
+              />
+            </div>
+            {!ask && !data && !busy && (
               <aside>
                 <h3>Try a search</h3>
                 {[
@@ -426,46 +374,12 @@ function App() {
                 ))}
               </aside>
             )}
-            {data && (
+            {!ask && data && (
               <>
                 <div className="summary">
                   {data.results.length} matches ·{" "}
                   {Math.round(data.timings_ms.total)} ms retrieval
                 </div>
-                {data.answer && (
-                  <article className="answer">
-                    <strong>
-                      {data.answer_type === "generated"
-                        ? "AI answer · Check the sources"
-                        : data.citations?.length
-                          ? "Excerpt from a Stack Exchange answer"
-                          : "No verified excerpt"}
-                    </strong>
-                    <Answer text={data.answer} />
-                    {data.citations?.map((h) => (
-                      <div className="citation" key={h.label}>
-                        <a
-                          href={h.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          [{h.n}] {h.title}
-                        </a>
-                        <footer>
-                          <a href={h.owner_url}>{h.owner_display_name}</a> ·{" "}
-                          {h.site} ·{" "}
-                          <a href={h.license_url}>{h.content_license}</a>
-                        </footer>
-                        {data.answer_type === "generated" && (
-                          <details>
-                            <summary>View supporting passage</summary>
-                            <Answer text={h.evidence} />
-                          </details>
-                        )}
-                      </div>
-                    ))}
-                  </article>
-                )}
                 {params.has("debug") && (
                   <pre>
                     {JSON.stringify(

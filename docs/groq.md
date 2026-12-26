@@ -18,6 +18,16 @@ Setup saves the key in the current user's profile at `%LOCALAPPDATA%\DevSupport\
 
 On a restart that recreates the API using only the base Compose file, remote generation switches off. Run `python scripts/configure_groq.py reuse` to remount the existing secret after checking the account settings. Run `python scripts/configure_groq.py disable` to switch back to excerpts and retain the local file. To revoke access permanently, revoke the key in Groq Console. To rotate it, run setup again and revoke the old key.
 
+## Conversational Ask
+
+Use **New chat** to start another topic and the chat selector to return to a conversation on the current page. **Clear chat** deletes its temporary context. The page transcript is in memory only. Its context in Redis expires 30 minutes after the last completed question. Refreshing loses the page transcript. The [saved history plan](chat-history-plan.md) covers persistent storage for a future release.
+
+Turn off **AI answers** to make zero Groq requests. Changing site or AI mode starts fresh retrieval context to avoid sending earlier local-only questions to the provider. Each new question uses local rules to identify a follow-up and combine it with the topic and up to two recent questions, capped at 480 prior characters. Earlier citations are checked against current retrieval and visibility rules. The model never receives the full transcript. Topic detection is heuristic. Restate ambiguous requests or start another chat when switching subjects.
+
+The UI posts a random UUID as `conversation_id` to `/v1/ask`, then sends the last successful `query_id` as `previous_turn`. The API scopes context to the authenticated key. An expired context returns 410 and a stale turn returns 409. A DELETE on the same route with a JSON body containing `conversation_id` clears the context. Omitting both IDs keeps the original single-question behavior. Set `use_ai` to false to bypass provider calls and generated-answer caching. Clearing a thread does not delete the separate query logs or generated-answer cache.
+
+Context handling, switching chats, feedback and clearing consume no generation quota. Each eligible question makes at most one provider request, with up to three passages and a 700-token completion cap. Exact validated cache hits do not consume provider quota. Avoid entering secrets even with screening enabled.
+
 ## Limits and failure handling
 
 The server limits all instances sharing Postgres to 80 attempts and 160,000 estimated tokens per rolling day, with 8 attempts and 7,000 tokens per rolling minute. Each DevSupport key can use 20 attempts per day and 4 per minute. The first eligible request creates a small accounting table, `groq_budget`, in the API's database schema. The API role needs permission to create that table. Concurrent requests reserve a conservative estimate under a transaction lock. The server updates it using reported usage when available. A failed call can still consume a reservation.
@@ -37,7 +47,7 @@ These are application limits. Groq's organization limits may be lower or shared 
 
 ## Data handling and verification
 
-Search uses local indexes. Ask can send the question and up to five selected public answer excerpts to Groq. The API skips common secrets, IPs, email addresses and other sensitive patterns. These heuristics miss some private information. Keep sensitive material out of questions. The application retains scrubbed queries and feedback in Postgres until cleanup. Redis can hold generated text and quotes for one hour. Cache reuse requires the same user, question, index version, passages and generation settings. Revoked or hidden results are filtered before reuse.
+Search uses local indexes. Ask can send a question, brief earlier question context and up to three selected public answer excerpts to Groq. The API skips common secrets, IPs, email addresses and other sensitive patterns. These heuristics miss some private information. Keep sensitive material out of questions. The application retains scrubbed queries and feedback in Postgres until cleanup. Redis can hold generated text and quotes for one hour. Cache reuse requires the same user, question, index version, passages and generation settings. Revoked or hidden results are filtered before reuse.
 
 The server builds links from the retrieved posts. Citation numbers must be valid, quotes must occur in the cited passage, and displayed code blocks must match source material. A matching quote does not prove the explanation is correct or a command is safe. Read the original post before running commands.
 

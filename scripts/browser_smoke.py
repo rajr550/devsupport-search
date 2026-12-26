@@ -25,12 +25,40 @@ def verify(browser, key, width):
     assert page.locator("article footer a").last.get_attribute("href")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Ask", exact=True).click()
-    page.get_by_label("Query").fill("What is DevOps?")
+    # Force local answers even when running against a Groq-enabled installation.
+    page.evaluate("sessionStorage.setItem('ask-ai','off')")
+    page.reload()
+    assert not page.get_by_label("AI answers").is_checked()
+    page.get_by_label("Query").fill("How can I find files owned by a particular user in Linux?")
     page.get_by_role("button", name="Submit").click()
     page.get_by_role("button", name="Yes", exact=True).wait_for()
     assert "q=" not in page.url
     page.locator(".answer-body p").first.wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_label("Query").fill("What if I only want files larger than 100 MB?")
+    with page.expect_response("**/v1/ask") as response:
+        page.get_by_role("button", name="Submit").click()
+    result = response.value.json()
+    assert result["context_status"] == "follow_up" and result["usage"]["input_tokens"] == 0
+    assert result["answer_type"] == "excerpt" and "-size" in result["answer"]
+    if result["example_notice"]:
+        page.locator(".example-notice").filter(has_text="100 MB").wait_for()
+    page.locator("article.answer").nth(1).wait_for()
+    page.locator(".turn").nth(1).locator(".answer-body").wait_for()
+    page.wait_for_function(
+        """() => {
+        const latest = document.querySelectorAll('article.answer')[1].getBoundingClientRect();
+        return latest.top < document.querySelector('.composer').getBoundingClientRect().top;
+    }""",
+        timeout=4000,
+    )
+    page.get_by_role("button", name="New chat").click()
+    assert page.locator("article.answer").count() == 0
+    page.get_by_label("Chats in this tab").select_option(index=1)
+    page.locator("article.answer").nth(1).wait_for()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Clear chat").click()
+    page.locator("article.answer").first.wait_for(state="detached")
     # Exercise the generated view without sending another question to the provider.
     sample = {
         "answer_type": "generated",
@@ -50,8 +78,8 @@ def verify(browser, key, width):
     page.route(
         "**/v1/ask",
         lambda route: route.fulfill(
-            content_type="text/event-stream",
-            body="event: final\ndata: " + json.dumps(sample) + "\n\n",
+            content_type="application/json",
+            body=json.dumps({**sample, "query_id": "sample"}),
         ),
     )
     page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
