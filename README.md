@@ -4,7 +4,7 @@ Search and cited Q&A over developer forums, built on a custom C++20 HNSW vector 
 
 Keyword search covers 1,019,961 active passages from the 2024 Unix & Linux and DevOps Stack Exchange dumps on the development machine. The UI reports how many passages are also searchable through the C++20 HNSW index as the resumable vector import progresses. The [BM25 baseline](docs/baseline.md) uses a separate time-limited corpus.
 
-**Search** returns ranked posts with excerpts, tags, attribution and links. **Ask** selects a passage from a retrieved answer, cites it and lists related posts. When it cannot identify evidence it abstains. Try Bash redirection, Linux file permissions, Docker networks, Ansible or Jenkins. The app works on a local snapshot and does not crawl the live web.
+**Search** returns ranked posts with excerpts, tags, attribution and links. **Ask** shows a cited excerpt by default. With [Groq Free configured](docs/groq.md), Ask can explain the solution using the retrieved evidence. Both modes display formatted commands and source links. When no passage meets the evidence checks, Ask abstains. Try Bash redirection, Linux file permissions, Docker networks, Ansible or Jenkins. The app searches a snapshot and does not crawl the live web.
 
 **[Open the demo](http://127.0.0.1:8080/) · [Setup and recovery](docs/runbook.md) · [Engine benchmarks](docs/ann.md) · [Retrieval comparison](docs/week5-results.md) · [Verification and limits](docs/local-release.md)**
 

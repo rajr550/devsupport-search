@@ -52,6 +52,7 @@ _KNOWN_SECRET_RE = re.compile(
     r"|gh[pousr]_[A-Za-z0-9_]{20,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
     r"|glpat-[A-Za-z0-9_-]{20,}"
+    r"|gsk_[A-Za-z0-9_-]{16,}"
     r"|xox[baprs]-[A-Za-z0-9-]{10,}"
     r"|sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}"
     r"|AIza[0-9A-Za-z_-]{35}"

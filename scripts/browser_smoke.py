@@ -1,6 +1,7 @@
 """Run a local Chromium smoke check with an isolated, ephemeral browser profile."""
 
 import argparse
+import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -27,6 +28,42 @@ def verify(browser, key, width):
     page.get_by_label("Query").fill("What is DevOps?")
     page.get_by_role("button", name="Submit").click()
     page.get_by_role("button", name="Yes", exact=True).wait_for()
+    assert "q=" not in page.url
+    page.locator(".answer-body p").first.wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # Exercise the generated view without sending another question to the provider.
+    sample = {
+        "answer_type": "generated",
+        "answer": "Use `find` for this search. [1]\n\n```\nfind /tmp -user sam\n```",
+        "citations": [
+            {
+                "label": 1,
+                "n": 1,
+                "title": "Finding files",
+                "url": "/about",
+                "evidence": "To locate files use `find`.",
+            }
+        ],
+        "timings_ms": {"total": 1},
+        "results": [],
+    }
+    page.route(
+        "**/v1/ask",
+        lambda route: route.fulfill(
+            content_type="text/event-stream",
+            body="event: final\ndata: " + json.dumps(sample) + "\n\n",
+        ),
+    )
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+        value: {writeText: async s => {window.copied = s;}}
+    })""")
+    page.get_by_label("Query").fill("How to find files?")
+    page.get_by_role("button", name="Submit").click()
+    page.get_by_role("button", name="Copy", exact=True).click()
+    assert page.evaluate("window.copied") == "find /tmp -user sam"
+    assert "```" not in page.locator("article.answer").inner_text()
+    page.get_by_text("View supporting passage").click()
+    page.get_by_text("To locate files", exact=False).wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("link", name="About").click()
     page.get_by_role("heading", name="About this index").wait_for()

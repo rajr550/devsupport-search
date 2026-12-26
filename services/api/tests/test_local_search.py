@@ -123,30 +123,18 @@ def test_fusion():
     assert [i for i, *_ in fuse([(2, 10), (3, 8)], [(1, 0.9), (3, 0.7)])] == [3, 1, 2]
 
 
-@pytest.mark.parametrize("choice", ["[1]", "[0]", "[8]", "untrusted text [1]"])
-def test_answer_trust_boundary(monkeypatch, choice):
-    monkeypatch.setenv("DS_LLM_ENABLED", "1")
-    monkeypatch.setattr(answers, "generate", lambda prompt: (choice, {}))
+def test_answer_trust_boundary(monkeypatch):
     monkeypatch.setattr(answers, "rerank", lambda q, parts: [5] * len(parts))
-    snippet = "Use the official container image."
     item = dict(
-        snippet=snippet,
         label=1,
-        sources={"rerank_score": 2},
-        content_license="CC BY-SA 4.0",
         post_type=2,
         license_url="https://creativecommons.org/licenses/by-sa/4.0/",
+        sources={"rerank_score": 8},
+        snippet="Use the official container image.",
     )
-    out = answers.answer("How?", [item, {**item, "label": 2}])
-    if choice == "[1]":
-        assert out["answer"] == snippet + " [1]" and out["citations"][0]["n"] == 1
-    else:
-        assert out["abstained"] and not out["citations"]
-    item["post_type"] = 1
-    assert answers.answer("How?", [item])["abstained"]
-    item["post_type"] = 2
-    item["sources"]["rerank_score"] = -1
-    assert answers.answer("How?", [item])["abstained"]
+    assert answers.answer(answers.evidence("How?", [item]))["citations"][0]["n"] == 1
+    for bad in ({"post_type": 1}, {"license_url": None}, {"sources": {"rerank_score": -1}}):
+        assert not answers.evidence("How?", [{**item, **bad}])
 
 
 def test_excerpts_hold_command():
@@ -158,7 +146,6 @@ def test_excerpts_hold_command():
 def test_reject_wrong_scope(monkeypatch):
     q = "How do I list all Docker containers?"
     snippet = "To show only running web containers, use docker ps --filter name=web."
-    monkeypatch.setenv("DS_LLM_ENABLED", "1")
     monkeypatch.setattr(answers, "rerank", lambda q, parts: [9] * len(parts))
     item = dict(
         label=22,
@@ -167,8 +154,8 @@ def test_reject_wrong_scope(monkeypatch):
         sources={"rerank_score": 8},
         snippet=snippet,
     )
-    assert answers.answer(q, [item])["abstained"]
+    assert answers.answer(answers.evidence(q, [item]))["abstained"]
     item["snippet"] = "Use docker ps --all to include stopped containers."
-    response = answers.answer(q, [item])
-    assert response["answer"] == item["snippet"] + " [1]"
+    response = answers.answer(answers.evidence(q, [item]))
+    assert response["answer"] == item["snippet"] + "\n\n[1]"
     assert not answers.compatible("Redirect stderr in bash", "With zsh only, use multios.")

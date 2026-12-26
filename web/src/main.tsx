@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { lazy, Suspense, useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Terminal,
@@ -12,6 +12,15 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import "./styles.css";
+const MarkdownAnswer = lazy(() => import("./Answer"));
+
+function Answer({ text }: { text: string }) {
+  return (
+    <Suspense fallback={<p>Formatting answer…</p>}>
+      <MarkdownAnswer text={text} />
+    </Suspense>
+  );
+}
 
 type Hit = {
   site: string;
@@ -30,7 +39,10 @@ type Hit = {
 type Result = {
   query_id: string;
   answer?: string;
-  citations?: Hit[];
+  citations?: (Hit & { n: number; evidence: string })[];
+  answer_type?: "generated" | "excerpt" | "abstained";
+  answer_cache?: string;
+  generation_status?: string;
   results: Hit[];
   cache: string;
   index_version: number;
@@ -86,12 +98,12 @@ function App() {
   const [data, setData] = useState<Result>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [stream, setStream] = useState("");
   const [voted, setVoted] = useState(false);
   const [degraded, setDegraded] = useState("");
   const [coverage, setCoverage] = useState<{
     lexical: number;
     vectors: number;
+    generation_configured: boolean;
   }>();
   const field = useRef<HTMLInputElement>(null);
   const cancel = useRef<AbortController | null>(null);
@@ -137,6 +149,10 @@ function App() {
   }
   async function submit(query: string) {
     if (!query.trim() || busy) return;
+    if (key.startsWith("gsk_") || query.includes("gsk_")) {
+      setStatus("Keep Groq keys on the server. Use your DevSupport key here.");
+      return;
+    }
     setQ(query);
     if (!key) {
       setAccess(true);
@@ -144,17 +160,16 @@ function App() {
       return;
     }
     setData(undefined);
-    setStream("");
     setBusy(true);
     setStatus("");
     setVoted(false);
     setDegraded("");
     cancel.current = new AbortController();
     const url = new URLSearchParams({
-      q: query,
       mode: ask ? "ask" : "search",
       retriever: mode,
     });
+    if (!ask) url.set("q", query);
     if (rerank) url.set("rerank", "1");
     if (site) url.set("site", site);
     if (tags && !ask) url.set("tags", tags);
@@ -200,7 +215,6 @@ function App() {
           const [kind, body] = event.split("\n");
           const payload = JSON.parse(body.slice(6));
           if (kind === "event: final") setData(payload);
-          else setStream((prev) => prev + payload);
         }
       }
     } catch (e) {
@@ -230,13 +244,20 @@ function App() {
             className="access"
             onSubmit={(e) => {
               e.preventDefault();
+              if (key.startsWith("gsk_")) {
+                setKey("");
+                setStatus(
+                  "Use a DevSupport key here. Keep Groq keys on the server.",
+                );
+                return;
+              }
               sessionStorage.setItem("key", key);
               setAccess(false);
               setStatus("");
             }}
           >
             <label>
-              API key · saved in this tab
+              DevSupport key · saved in this tab
               <input
                 type="password"
                 autoComplete="off"
@@ -255,7 +276,10 @@ function App() {
               dump for Unix &amp; Linux and DevOps. This is a local collection,
               so newly published posts and other websites are outside its
               coverage. Keyword and vector rankings can be combined and
-              reranked. Local AI selects excerpts and may miss the right answer.
+              reranked. When enabled, Ask sends your question and selected
+              passages to Groq to draft a cited answer. Without generation, Ask
+              shows an excerpt or related posts. Check the linked sources before
+              running commands.
             </p>
             <p>
               Posts remain under the linked CC BY-SA license. Cite the author,
@@ -288,7 +312,6 @@ function App() {
                     onClick={() => {
                       setAsk(!!i);
                       setData(undefined);
-                      setStream("");
                       setStatus("");
                     }}
                   >
@@ -326,6 +349,13 @@ function App() {
                   <ArrowRight />
                 </button>
               </form>
+              {ask && (
+                <p className="summary">
+                  {coverage && !coverage.generation_configured
+                    ? "Excerpt mode · Answers come directly from Stack Exchange."
+                    : "Ask may send your question and relevant excerpts to Groq. Leave out secrets and private details."}
+                </p>
+              )}
               {filter && (
                 <div className="filters">
                   <select
@@ -371,7 +401,7 @@ function App() {
               {status && <p role="alert">{status}</p>}
               {busy && (
                 <p>
-                  {stream || "Searching the index…"}{" "}
+                  {ask ? "Checking sources…" : "Searching the index…"}{" "}
                   <button onClick={() => cancel.current?.abort()}>
                     Cancel
                   </button>
@@ -405,15 +435,34 @@ function App() {
                 {data.answer && (
                   <article className="answer">
                     <strong>
-                      {data.citations?.length
-                        ? "Excerpt from a Stack Exchange answer"
-                        : "No verified excerpt"}
+                      {data.answer_type === "generated"
+                        ? "AI answer · Check the sources"
+                        : data.citations?.length
+                          ? "Excerpt from a Stack Exchange answer"
+                          : "No verified excerpt"}
                     </strong>
-                    <p>{data.answer}</p>
+                    <Answer text={data.answer} />
                     {data.citations?.map((h) => (
-                      <a key={h.label} href={h.url}>
-                        [1] {h.title}
-                      </a>
+                      <div className="citation" key={h.label}>
+                        <a
+                          href={h.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          [{h.n}] {h.title}
+                        </a>
+                        <footer>
+                          <a href={h.owner_url}>{h.owner_display_name}</a> ·{" "}
+                          {h.site} ·{" "}
+                          <a href={h.license_url}>{h.content_license}</a>
+                        </footer>
+                        {data.answer_type === "generated" && (
+                          <details>
+                            <summary>View supporting passage</summary>
+                            <Answer text={h.evidence} />
+                          </details>
+                        )}
+                      </div>
                     ))}
                   </article>
                 )}
@@ -422,6 +471,8 @@ function App() {
                     {JSON.stringify(
                       {
                         cache: data.cache,
+                        generation: data.generation_status,
+                        answerCache: data.answer_cache,
                         version: data.index_version,
                         degraded,
                         ...data.timings_ms,

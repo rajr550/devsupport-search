@@ -1,0 +1,10 @@
+# Use only with a verified Free organization. Mount the secret on the API only.
+services:
+  api:
+    environment:
+      GROQ_FREE_CONFIRMED: "1"
+      GROQ_API_KEY_FILE: /run/secrets/groq
+    secrets: [groq]
+secrets:
+  groq:
+    file: ${DEVSUPPORT_GROQ_FILE:?Provide the absolute private key file path}

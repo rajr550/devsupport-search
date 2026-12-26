@@ -1,0 +1,13 @@
+{$PUBLIC_HOST} {
+    header Strict-Transport-Security "max-age=86400"
+    request_body {
+        max_size 32KB
+    }
+    @public path / /about /static/* /readyz /v1/search /v1/ask /v1/feedback
+    handle @public {
+        reverse_proxy api:8000
+    }
+    handle {
+        respond 404
+    }
+}

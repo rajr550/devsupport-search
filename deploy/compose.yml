@@ -20,10 +20,10 @@ services:
       INDEX_VERSION: "2"
       TRACE_LOCAL: ${TRACE_LOCAL:-0}
       PRELOAD_SEARCH: "1"
-      DS_LLM_ENABLED: ${DS_LLM_ENABLED:-1}
       ORT_THREADS: 2
     volumes:
-      - ../data/models:/app/data/models:ro
+      - ../data/models/encoder:/app/data/models/encoder:ro
+      - ../data/models/reranker:/app/data/models/reranker:ro
       # Tantivy readers must acquire a filesystem lock.
       - ../data/all-keywords:/app/data/live
     restart: unless-stopped

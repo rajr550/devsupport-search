@@ -18,11 +18,6 @@ MODELS = {
         "a09144355adeed5f58c8ed011d209bf8ee5a1fec",
         "model_quantized",
     ),
-    "answer": (
-        "onnx-community/Qwen2.5-0.5B-Instruct",
-        "22942cb7d7ba4cc81bb4673549ca4d4614469b5e",
-        "model_q4",
-    ),
 }
 
 
@@ -35,10 +30,6 @@ EXPECTED = {
     "reranker": {
         "tokenizer.json": WORDPIECE,
         "model.onnx": "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
-    },
-    "answer": {
-        "tokenizer.json": "a8506e7111b80c6d8635951a02eab0f4e1a8e4e5772da83846579e97b16f61bf",
-        "model.onnx": "09235a3b1c135cd04ef570e5053b5c079e028078a2cc5f76ba6a251e91bf3296",
     },
 }
 

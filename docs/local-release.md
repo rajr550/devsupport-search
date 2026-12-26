@@ -12,11 +12,13 @@ On the live 2,048-vector DevOps preview, 100 questions ordered by descending pos
 
 See [model selection](embedding-selection.md) and [paired evaluation](week5-results.md). The worker reads Postgres and records progress in SQLite. To exercise its write path with temporary tables and a disposable server, run `python scripts/integration_demo.py` with DATABASE_URL configured. The drill passed after dropping the first acknowledgment, resending identical bytes, checking one vector and one keyword document, snapshotting, hydrating and deleting the post. A query against the original cached label was suppressed immediately. The final checks found one tombstoned vector and zero keyword documents.
 
-The [latency sample](load-test.md) includes three search modes and the streamed Ask route. Run `python eval/answer_eval.py PATH_TO_KEY` to verify the local sample's quotes and links. Three technical questions returned an exact excerpt from a retrieved post with its associated license and URL. A question about a moon of Neptune produced an abstention. This checks attribution and format only. Independent relevance and factual judgments are still needed.
+The earlier [latency sample](load-test.md) includes three search modes and the streamed Ask route. Run `python eval/answer_eval.py PATH_TO_KEY` to verify the four default questions. In the latest excerpt-mode check the three technical questions and an additional Linux file ownership question returned exact excerpts with matching licenses and URLs. The question about a moon of Neptune produced an abstention. This checks attribution and format only. Independent relevance and factual judgments are still needed.
+
+The [Groq integration](groq.md) was tested against simulated responses and a temporary secret mount. A live provider key is required to measure generated answer quality and latency. Chromium checks at 1366 and 390 pixels covered real local search and excerpt responses, plus a simulated generated answer with a copyable code block and expandable evidence. The Caddy configuration passed validation without a public listener.
 
 ## Operations
 
-The local suite passed 110 Python tests, including the OpenAPI request snapshot and regression tests for unsigned-label deletion, staged retries and mismatched answer scope. All 20 native tests passed. The concurrent reader and writer test also passed ThreadSanitizer on the earlier build.
+The local suite passed 126 Python tests, including the OpenAPI request snapshot, generation limits, provider failures, citation checks and regression tests for unsigned-label deletion, staged retries and mismatched answer scope. All 20 native tests passed on the previous build. The concurrent reader and writer test also passed ThreadSanitizer on the earlier build.
 
 Headless Chrome passed the Search, filter, attribution, Ask and About flows at widths of 1366 and 390 pixels. The test checks horizontal overflow and browser errors. Reproduce with `uv run --no-project --with playwright python scripts/browser_smoke.py PATH_TO_KEY` on a computer with Chrome installed.
 

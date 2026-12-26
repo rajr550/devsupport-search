@@ -25,8 +25,9 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from devsupport_api.generation import respond as answer
+from devsupport_api.generation import secret
 from devsupport_retrieval import search
-from devsupport_retrieval.answers import answer
 from devsupport_workers.cleaning import scrub_pii
 
 ROOT = Path(__file__).parent / "static"
@@ -255,8 +256,6 @@ async def lifespan(app):
         from devsupport_retrieval.models import model
 
         names = ["encoder", "reranker"]
-        if os.getenv("DS_LLM_ENABLED", "1") == "1":
-            names.append("answer")
         for name in names:
             try:
                 model(name)
@@ -335,7 +334,12 @@ def create_app():
                 raise ValueError
         except Exception as exc:
             raise HTTPException(503, "Index unavailable") from exc
-        return {"status": "ready", "lexical": docs, "vectors": stats.nodes - stats.deleted}
+        return {
+            "status": "ready",
+            "lexical": docs,
+            "vectors": stats.nodes - stats.deleted,
+            "generation_configured": bool(secret()),
+        }
 
     @app.get("/metrics")
     def metrics():
@@ -355,7 +359,15 @@ def create_app():
                 request, key, Search(query=body.question, site=body.site, k=body.max_sources)
             )
             try:
-                task = answer_pool.submit(answer, body.question, payload["results"])
+                task = answer_pool.submit(
+                    answer,
+                    body.question,
+                    payload["results"],
+                    key,
+                    payload["index_version"],
+                    cache,
+                    connect,
+                )
                 try:
                     with span("select_citation"):
                         payload.update(task.result(timeout=25))
@@ -369,6 +381,8 @@ def create_app():
                     citations=[],
                     usage={},
                     model=None,
+                    answer_type="abstained",
+                    generation_status="unavailable",
                 )
             if payload["abstained"]:
                 abstentions.inc()

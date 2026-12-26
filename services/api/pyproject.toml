@@ -9,6 +9,7 @@ description = "FastAPI query service for DevSupport Search"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    "httpx>=0.27,<1",
     "pydantic>=2.10",
     "uvicorn>=0.32",
     "redis>=5,<9",

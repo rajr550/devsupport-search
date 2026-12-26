@@ -16,9 +16,8 @@ ort.disable_telemetry_events()
 def model(name):
     path = ROOT / name
     tok = Tokenizer.from_file(str(path / "tokenizer.json"))
-    if name != "answer":
-        tok.enable_truncation(max_length=512)
-        tok.enable_padding()
+    tok.enable_truncation(max_length=512)
+    tok.enable_padding()
     options = ort.SessionOptions()
     options.intra_op_num_threads = int(os.getenv("ORT_THREADS", "2"))
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")

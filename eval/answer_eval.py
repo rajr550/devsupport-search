@@ -1,7 +1,8 @@
-"""Verify excerpt provenance on local questions. Relevance requires human judgments."""
+"""Check cited passages and links. Relevance and factuality require human judgments."""
 
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -12,13 +13,26 @@ def check(payload):
     if payload["abstained"]:
         assert not payload["citations"]
         return "abstained"
-    (citation,) = payload["citations"]
-    assert citation["n"] == 1 and citation["license_url"]
-    assert payload["answer"].endswith(" [1]")
-    text = payload["answer"][:-4].strip()
-    source = next(r for r in payload["results"] if r["label"] == citation["label"])
-    assert text and text in source["snippet"] and source["url"] == citation["url"]
-    return "verified"
+    assert payload["citations"]
+    generated = payload["answer_type"] == "generated"
+    if generated:
+        prose = re.sub(r"```.*?```", "", payload["answer"], flags=re.S)
+        assert set(map(int, re.findall(r"\[(\d+)\]", prose))) == set(
+            range(1, len(payload["citations"]) + 1)
+        )
+    else:
+        assert len(payload["citations"]) == 1
+    for n, citation in enumerate(payload["citations"], 1):
+        assert citation["n"] == n and citation["license_url"]
+        text = citation["evidence"]
+        source = next(r for r in payload["results"] if r["label"] == citation["label"])
+        assert text and text in source["snippet"] and source["url"] == citation["url"]
+        assert source["license_url"] == citation["license_url"]
+        if generated:
+            assert citation["quotes"] and all(q and q in text for q in citation["quotes"])
+        else:
+            assert payload["answer"] == text + "\n\n[1]"
+    return "citations_verified"
 
 
 def main():
@@ -49,6 +63,8 @@ def main():
                     {
                         "index": index,
                         "status": check(data),
+                        "mode": data["answer_type"],
+                        "generation": data["generation_status"],
                         "seconds": round(time.perf_counter() - t, 2),
                         "degraded": response.headers.get("X-Degraded"),
                         "url": next((s["url"] for s in data["citations"]), None),
