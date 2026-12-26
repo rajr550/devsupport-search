@@ -16,7 +16,7 @@ The [latency sample](load-test.md) includes three search modes and the streamed 
 
 ## Operations
 
-The local suite passed 109 Python tests, including the OpenAPI request snapshot and regression tests for unsigned-label deletion and staged retries. All 20 native tests passed. The concurrent reader and writer test also passed ThreadSanitizer on the earlier build.
+The local suite passed 110 Python tests, including the OpenAPI request snapshot and regression tests for unsigned-label deletion, staged retries and mismatched answer scope. All 20 native tests passed. The concurrent reader and writer test also passed ThreadSanitizer on the earlier build.
 
 Headless Chrome passed the Search, filter, attribution, Ask and About flows at widths of 1366 and 390 pixels. The test checks horizontal overflow and browser errors. Reproduce with `uv run --no-project --with playwright python scripts/browser_smoke.py PATH_TO_KEY` on a computer with Chrome installed.
 

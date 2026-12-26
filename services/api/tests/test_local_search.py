@@ -127,7 +127,7 @@ def test_fusion():
 def test_answer_trust_boundary(monkeypatch, choice):
     monkeypatch.setenv("DS_LLM_ENABLED", "1")
     monkeypatch.setattr(answers, "generate", lambda prompt: (choice, {}))
-    monkeypatch.setattr(answers, "rerank", lambda q, parts: [1] * len(parts))
+    monkeypatch.setattr(answers, "rerank", lambda q, parts: [5] * len(parts))
     snippet = "Use the official container image."
     item = dict(
         snippet=snippet,
@@ -137,7 +137,7 @@ def test_answer_trust_boundary(monkeypatch, choice):
         post_type=2,
         license_url="https://creativecommons.org/licenses/by-sa/4.0/",
     )
-    out = answers.answer("How?", [item])
+    out = answers.answer("How?", [item, {**item, "label": 2}])
     if choice == "[1]":
         assert out["answer"] == snippet + " [1]" and out["citations"][0]["n"] == 1
     else:
@@ -153,3 +153,22 @@ def test_excerpts_hold_command():
     text = "To list files in this directory use\n\n```\nls -la\n```\n\nThis includes hidden files."
     assert next(answers.excerpts(text)) == text
     assert not list(answers.excerpts("Try this:\n\n```\nunfinished"))
+
+
+def test_reject_wrong_scope(monkeypatch):
+    q = "How do I list all Docker containers?"
+    snippet = "To show only running web containers, use docker ps --filter name=web."
+    monkeypatch.setenv("DS_LLM_ENABLED", "1")
+    monkeypatch.setattr(answers, "rerank", lambda q, parts: [9] * len(parts))
+    item = dict(
+        label=22,
+        post_type=2,
+        license_url="https://creativecommons.org/licenses/by-sa/4.0/",
+        sources={"rerank_score": 8},
+        snippet=snippet,
+    )
+    assert answers.answer(q, [item])["abstained"]
+    item["snippet"] = "Use docker ps --all to include stopped containers."
+    response = answers.answer(q, [item])
+    assert response["answer"] == item["snippet"] + " [1]"
+    assert not answers.compatible("Redirect stderr in bash", "With zsh only, use multios.")

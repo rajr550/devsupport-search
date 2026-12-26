@@ -75,6 +75,24 @@ def excerpts(text):
             yield candidate
 
 
+def compatible(question, passage):
+    """Reject obvious scope mismatches before selecting a quotation."""
+    question = question.lower()
+    passage = passage.lower()
+    shells = r"\b(?:bash|zsh|fish|ksh|powershell)\b"
+    requested = set(re.findall(shells, question))
+    mentioned = set(re.findall(shells, passage))
+    if requested and mentioned and not requested.intersection(mentioned):
+        return False
+    # A filtered subset cannot by itself answer an unqualified request for all items.
+    if re.search(r"\b(?:all|every)\b", question) and "--filter" not in question:
+        if re.search(r"(?<!\w)--filter\b", passage) and not re.search(
+            r"(?<!\w)(?:--all|-a)\b", passage
+        ):
+            return False
+    return True
+
+
 def answer(question, results):
     out = {
         "abstained": True,
@@ -99,11 +117,20 @@ def answer(question, results):
     for score, (source, section) in sorted(
         zip(scores, candidates, strict=True), key=lambda x: -x[0]
     ):
-        if score >= 0:
+        if score >= 3 and compatible(question, section):
             chosen.setdefault(source["label"], (source, section))
-    candidates = list(chosen.values())[:4]
+    candidates = list(chosen.values())[:2]
     if not candidates:
         return out
+    if len(candidates) == 1:
+        source, text = candidates[0]
+        return {
+            **out,
+            "abstained": False,
+            "model": "MiniLM (local extractive)",
+            "answer": text + " [1]",
+            "citations": [{"n": 1, **source}],
+        }
     sources = "\n".join(f"[{i}] {s}" for i, (_, s) in enumerate(candidates, 1))
     prompt = (
         "<|im_start|>system\nChoose the excerpt that directly answers the question. "
