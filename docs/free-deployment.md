@@ -10,7 +10,7 @@
 | VM, Ubuntu 24.04 ARM64 and Docker Compose | FastAPI serving the compiled React UI, Tantivy, BGE, MiniLM | Search, local follow-up handling, reranking, citations and excerpt fallback |
 | VM, private Docker network | C++20 HNSW service over gRPC, PostgreSQL 16 and Redis 7 | Persistent graph, source content and attribution, access keys, short-lived conversations, caching and limits |
 | [Groq Free](https://console.groq.com/docs/rate-limits) | GPT-OSS 120B | Optional cited generation with no paid fallback |
-| Browser | Active chat in memory, later opt-in IndexedDB | [History plan](chat-history-plan.md). Introduce cross-device sync only with user accounts. |
+| Browser | Temporary chats in memory and opt-in IndexedDB | [Saved chats](chat-history-plan.md). Introduce cross-device sync only with user accounts. |
 | Offline build environment | XML dumps, Redpanda, replay and ingestion, corpus encoding, benchmarks | Produce versioned releases. No laptop connection is needed for public queries. |
 | Private operations | Limited metrics and logs, optional monitoring profile | Keep Grafana, Prometheus and Jaeger private. Enable the heavier tools as needed after load testing. |
 | [OCI Object Storage](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) | Encrypted database backups | Target three rolling copies within a 10 GB project budget, with a separate offline copy and restore key. |
@@ -27,7 +27,7 @@ Prefer [Mumbai](https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regi
 
 ## What fits
 
-The local development snapshot contains 1,019,961 active chunks. This scope includes the current source database, keyword index and all target embeddings. Other Stack Exchange sites and historical development artifacts are outside the serving dataset.
+The local development snapshot contains 1,019,858 visible chunks after excluding 103 answers under deleted questions. This scope includes the current source database, keyword index and all target embeddings. Other Stack Exchange sites and historical development artifacts are outside the serving dataset.
 
 | Component | Measurement or estimate |
 | --- | --- |

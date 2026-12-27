@@ -1,4 +1,4 @@
-"""Short-lived Ask context. The UI keeps the visible transcript in page memory."""
+"""Short-lived Ask context, independent of the browser's opt-in saved transcripts."""
 
 import json
 import re
@@ -77,6 +77,11 @@ def prepare(body, owner, cache):
     if raw is None:
         raise HTTPException(410, "Chat expired. Start a new chat and restate the question.")
     old = json.loads(raw)
+    if body.resume_questions:
+        if old:
+            raise HTTPException(409, "Resume into a new chat.")
+        # Restored text is user input. Never reuse answers or source IDs from disk.
+        old = {"questions": body.resume_questions, "site": body.site, "use_ai": body.use_ai}
     if body.previous_turn and old.get("turn") != str(body.previous_turn):
         raise HTTPException(409, "Chat has changed. Start a new chat to continue.")
     ctx.store, ctx.before = store, raw

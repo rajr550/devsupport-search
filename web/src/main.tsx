@@ -216,10 +216,10 @@ function App() {
               Search text is scrubbed for common sensitive patterns before
               logging. Queries and feedback stay in the local database until its
               operator runs cleanup. Shared URLs and browser history can include
-              your search. Chat transcripts live in this page. Short context in
-              Redis expires after 30 minutes of inactivity. Clearing a chat does
-              not delete the separate query log or cached answers. Avoid
-              secrets.
+              your search. Chats stay temporary unless you save a copy on this
+              device. Short context in Redis expires after 30 minutes of
+              inactivity. Clearing a chat does not delete the separate query log
+              or cached answers. Avoid secrets.
             </p>
             <a href="https://github.com/rajr550/devsupport-search">
               Project repository ↗

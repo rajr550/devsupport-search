@@ -39,6 +39,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("key", type=Path)
     parser.add_argument(
+        "--use-ai", action="store_true", help="Allow provider requests that can use Groq quota."
+    )
+    parser.add_argument(
         "questions",
         nargs="*",
         default=[
@@ -55,9 +58,14 @@ def main():
     ) as c:
         for index, q in enumerate(args.questions):
             t = time.perf_counter()
-            response = c.post("/v1/ask", json={"question": q})
+            response = c.post("/v1/ask", json={"question": q, "use_ai": args.use_ai})
             response.raise_for_status()
             data = response.json()
+            if not args.use_ai and (
+                data["answer_type"] == "generated"
+                or any(data["usage"].get(field) for field in ("input_tokens", "output_tokens"))
+            ):
+                raise ValueError("Unexpected generation in local-only mode")
             print(
                 json.dumps(
                     {

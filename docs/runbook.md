@@ -15,7 +15,9 @@ Invoke-RestMethod http://127.0.0.1:8080/readyz
 
 Wait for the models to load. Open [DevSupport](http://127.0.0.1:8080/), select **Add key**, paste the contents of the private file at `%LOCALAPPDATA%\DevSupport\demo.key` and select **Save**. It stays in this tab's session storage. Try Docker networking. Open Filters to compare retrievers and enable reranking, or Ask for a cited excerpt. Append `?debug=1` to show retrieval details. Avoid secrets in queries. Browser history can include the original query.
 
-The expanded keyword index covers 1,019,961 active DevOps and Unix passages. The UI and readiness endpoint show the current vector count independently. View local stage timings in [Jaeger](http://127.0.0.1:16686/) by selecting devsupport-api. Tracing is opt-in and does not send question text, answers or access keys.
+The reconciled keyword index covers 1,019,858 visible DevOps and Unix passages. The UI and readiness endpoint show the current vector count independently. View local stage timings in [Jaeger](http://127.0.0.1:16686/) by selecting devsupport-api. Tracing is opt-in and does not send question text, answers or access keys.
+
+**Save chat** keeps eligible replies in this browser for 30 days after the last save. **History** reopens those copies without consuming provider quota. Leave chats temporary on shared devices. See [history and deletion](chat-history-plan.md).
 
 ## Set up from source
 
@@ -40,7 +42,20 @@ $env:PYTHONPATH = "services/retrieval/src;services/workers/src"
 uv run --no-project --with onnxruntime-directml --with tokenizers --with "psycopg[binary]" --with grpcio-tools python scripts/encode_corpus.py --device 1
 ```
 
-When the bulk job finishes, optional continuous ingestion runs with `docker compose -f deploy/compose.yml --profile ingest up -d indexer`. It scans both sites, updates new chunks and reconciles tombstones. The API filters deleted rows at query time. Avoid running it alongside bulk import.
+The bulk worker waits for PostgreSQL and vector recovery on startup. Inspect `docker compose -f deploy/compose.yml logs --tail 5 backfill` for progress. A model mismatch or a vector volume behind its checkpoint requires matching data before resuming.
+
+### Verify the full index
+
+Start this once after the importer has created its checkpoint. It waits for both completion markers and all imported files. Leave the ingestion worker off until the audit finishes. Use a new container name for a new run. After a shutdown, resume the encoder and importer first, then use `docker start devsupport-index-audit` if the audit was interrupted.
+
+```powershell
+docker compose -f deploy/compose.yml --profile bulk run --no-deps -d -T --name devsupport-index-audit -e OPENBLAS_NUM_THREADS=2 -e OMP_NUM_THREADS=2 backfill python scripts/check_full_index.py --wait
+docker logs --tail 5 devsupport-index-audit
+```
+
+Check the timestamp and engine sequence in `data/all-keywords/full-index-audit.json`. The audit compares PostgreSQL label and site pairs against SQLite, checks keyword and live vector counts, then compares 100 queries with exhaustive search over the active embedding files. The sample uses 50 recent question titles per site. They may appear in the corpus. Recall measures neighbor agreement. RPC latency includes the local transport. Use the separate temporal evaluation for retrieval relevance.
+
+When the bulk job and audit finish, optional continuous ingestion runs with `docker compose -f deploy/compose.yml --profile ingest up -d indexer`. It scans both sites, updates new chunks and reconciles tombstones. The API filters deleted rows at query time. Avoid running it alongside bulk import.
 
 For a new token set DATABASE_URL to the local Postgres DSN in the current shell and run `python scripts/issue_key.py PATH_TO_NEW_PRIVATE_FILE`. Keep plaintext outside the repository. Revoke by setting api_keys.revoked_at for its key_id. The script prints only its identifier and path.
 

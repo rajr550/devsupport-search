@@ -1,0 +1,93 @@
+.history-panel {
+  margin: auto 0 auto auto;
+  width: min(420px, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 26px 24px;
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: -8px 0 32px #071d2020;
+}
+.history-panel::backdrop {
+  background: #061c2280;
+}
+.history-head,
+.history-row,
+.saved-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.history-head {
+  justify-content: space-between;
+}
+.history-head h2 {
+  font-size: 24px;
+  margin: 0;
+}
+.history-panel p,
+.history-panel small,
+.saved-title {
+  font-size: 13px;
+  color: var(--muted);
+}
+.history-panel input {
+  background: var(--bg);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+  margin: 6px 0 18px;
+}
+.history-panel h3 {
+  margin: 16px 0 6px;
+}
+.history-row {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  gap: 2px;
+}
+.history-panel button {
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--accent);
+}
+.history-panel button:hover {
+  background: var(--soft);
+}
+.history-open {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.history-open span {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+}
+.history-panel .erase-all {
+  margin: 25px auto 0;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.saved-title {
+  overflow-wrap: anywhere;
+}
+.saved-title svg {
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  .chat-controls {
+    gap: 8px 12px;
+    font-size: 13px;
+  }
+  .history-panel {
+    padding: 20px 14px;
+  }
+}

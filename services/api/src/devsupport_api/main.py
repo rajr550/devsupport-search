@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager, nullcontext
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import psycopg
 import redis
@@ -26,7 +26,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from devsupport_api import conversations
-from devsupport_api.generation import example_notice, secret, sensitive
+from devsupport_api.generation import SIZE, example_notice, secret, sensitive
 from devsupport_api.generation import respond as answer
 from devsupport_retrieval import search
 from devsupport_workers.cleaning import scrub_pii
@@ -79,6 +79,9 @@ class Ask(Body):
     question: str = Field(min_length=1, max_length=1000)
     conversation_id: uuid.UUID | None = None
     previous_turn: uuid.UUID | None = None
+    resume_questions: list[Annotated[str, Field(min_length=1, max_length=480)]] = Field(
+        default_factory=list, max_length=3
+    )
     use_ai: bool = True
     site: str | None = Field(None, pattern="^[a-z0-9-]{1,48}$")
     max_sources: int = Field(default=5, ge=1, le=10)
@@ -383,6 +386,14 @@ def create_app():
         key = authorize(request)
         if body.previous_turn and not body.conversation_id:
             raise HTTPException(422, "A follow-up needs a conversation ID.")
+        if body.resume_questions and (
+            not body.conversation_id
+            or body.previous_turn
+            or any(sensitive(q) for q in body.resume_questions)
+        ):
+            raise HTTPException(
+                422, "A saved context needs a new chat and non-sensitive questions."
+            )
         if not generation_lock.acquire(blocking=False):
             raise HTTPException(503, "Answer queue busy")
         try:
@@ -424,8 +435,17 @@ def create_app():
                 )
             if payload["abstained"]:
                 abstentions.inc()
-            payload["example_notice"] = example_notice(body.question, payload["citations"])
+            # Carry a size constraint through short follow-ups until it is replaced.
+            constraint = next((q for q in reversed(ctx.questions) if SIZE.search(q)), body.question)
+            payload["example_notice"] = example_notice(constraint, payload["citations"])
             ctx.save(body, payload)
+            payload["history_allowed"] = (
+                bool(body.conversation_id)
+                and ctx.status in {"first", "new_topic", "follow_up"}
+                and not sensitive(body.question)
+                and not sensitive(payload["answer"])
+                and all(not sensitive(c["evidence"]) for c in payload["citations"])
+            )
             payload["context_status"] = ctx.status
             if body.conversation_id:
                 payload["conversation_id"] = str(body.conversation_id)

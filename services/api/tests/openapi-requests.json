@@ -42,6 +42,7 @@
         "max_sources",
         "previous_turn",
         "question",
+        "resume_questions",
         "site",
         "stream",
         "use_ai"

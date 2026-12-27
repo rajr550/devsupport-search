@@ -28,6 +28,7 @@ export type Result = {
   query_id: string;
   answer?: string;
   context_status?: string;
+  history_allowed?: boolean;
   example_notice?: string;
   citations?: (Hit & { n: number; evidence: string })[];
   answer_type?: "generated" | "excerpt" | "abstained";

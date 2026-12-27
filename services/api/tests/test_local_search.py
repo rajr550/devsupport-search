@@ -107,6 +107,21 @@ def test_ask_fallback(local, monkeypatch):
     assert r.headers["X-Degraded"] == "llm,reranker"
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"resume_questions": ["password=private"]},
+        {"resume_questions": ["what is docker"], "previous_turn": str(uuid.uuid4())},
+        {"resume_questions": ["what is docker"], "conversation_id": None},
+        {"resume_questions": ["what is docker"], "citations": [{"label": 2}]},
+    ],
+)
+def test_reject_invalid_resume_before_generation(local, extra):
+    c, _, _ = local
+    payload = {"conversation_id": str(uuid.uuid4()), "question": "And now?", **extra}
+    assert c.post("/v1/ask", json=payload).status_code == 422
+
+
 def test_retrieval_failover(monkeypatch):
     def unavailable(*args):
         raise ConnectionError
@@ -159,3 +174,23 @@ def test_reject_wrong_scope(monkeypatch):
     response = answers.answer(answers.evidence(q, [item]))
     assert response["answer"] == item["snippet"] + "\n\n[1]"
     assert not answers.compatible("Redirect stderr in bash", "With zsh only, use multios.")
+
+
+def test_host_and_guest_scope():
+    for q in (
+        "How do I run Jenkins in Docker?",
+        "Configure Jenkins to run inside a Docker container",
+    ):
+        assert not answers.compatible(q, "Run Docker builds in Jenkins using a pipeline.")
+        assert answers.compatible(q, "Start with docker run --rm jenkins/jenkins:lts")
+    assert answers.compatible("Run redis in Docker", "Use the Redis image.")
+    assert answers.compatible("Run Docker builds in Jenkins", "Use a pipeline job.")
+
+
+def test_shell_and_listing_scope():
+    assert not answers.compatible("In Bash", "With zsh only:\n```\ncmd\n```\nIn Bash try tee.")
+    assert answers.compatible("In Bash", "With Bash:\n```\ncmd\n```")
+    assert not answers.compatible("In sh without bash", "Try this:\n```\nbash -c cmd\n```")
+    narrow = "List hidden files starting with B using ls -a .B*"
+    assert not answers.compatible("List hidden files with ls", narrow)
+    assert answers.compatible("List files starting with B", narrow)

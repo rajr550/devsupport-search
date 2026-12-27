@@ -100,3 +100,21 @@ def test_without_redis():
     body = Ask(question="How do I find files?", conversation_id=uuid.uuid4())
     assert prepare(body, "alice", offline).status == "unavailable"
     assert prepare(Ask(question=body.question), "alice", offline).status == "standalone"
+
+
+def test_saved_followup_needs_fresh_sources(chat):
+    _, _, turn = chat
+    ctx = turn("And what about large files?", resume_questions=["Find files by owner"])
+    assert ctx.status == "follow_up" and ctx.query.startswith("Find files by owner")
+    assert not ctx.labels
+    with pytest.raises(HTTPException) as error:
+        turn("And now?", resume_questions=["unrelated context"])
+    assert error.value.status_code == 409
+
+
+def test_saved_context_limits():
+    from pydantic import ValidationError
+
+    for items in (["one"] * 4, ["a" * 481], [""]):
+        with pytest.raises(ValidationError):
+            Ask(question="and now?", resume_questions=items)

@@ -2,13 +2,13 @@
 
 Search and cited Q&A over developer forums, built on a custom C++20 HNSW vector index.
 
-Keyword search covers 1,019,961 active passages from the 2024 Unix & Linux and DevOps Stack Exchange dumps on the development machine. The UI reports how many passages are also searchable through the C++20 HNSW index as the resumable vector import progresses. The [BM25 baseline](docs/baseline.md) uses a separate time-limited corpus.
+Keyword search covers 1,019,858 visible passages from the 2024 Unix & Linux and DevOps Stack Exchange dumps on the development machine. The UI reports how many passages are also searchable through the C++20 HNSW index as the resumable vector import progresses. The [BM25 baseline](docs/baseline.md) uses a separate time-limited corpus.
 
 **Search** returns ranked posts with excerpts, tags, attribution and links. **Ask** shows a cited excerpt by default. With [Groq Free configured](docs/groq.md), Ask can explain the solution using the retrieved evidence. Both modes display formatted commands and source links. When no passage meets the evidence checks, Ask abstains. Try Bash redirection, Linux file permissions, Docker networks, Ansible or Jenkins. The app searches a snapshot and does not crawl the live web.
 
 **[Open the demo](http://127.0.0.1:8080/) · [Setup and recovery](docs/runbook.md) · [Engine benchmarks](docs/ann.md) · [Retrieval comparison](docs/week5-results.md) · [Verification and limits](docs/local-release.md)**
 
-Ask supports temporary follow-up conversations. Try “How can I find files owned by a particular user in Linux?” followed by “What if I only want files larger than 100 MB?” Switch off **AI answers** for local excerpts with zero provider requests. Chats in the current page disappear on refresh or after 30 minutes idle. See the [saved history deployment plan](docs/chat-history-plan.md).
+Ask supports follow-up conversations. Try “How can I find files owned by a particular user in Linux?” followed by “What if I only want files larger than 100 MB?” Switch off **AI answers** for local excerpts with zero provider requests. Chats are temporary by default. Choose **Save chat** to keep eligible turns in this browser, then use **History** to reopen, search, rename, export or delete them. See [saved chats and privacy](docs/chat-history-plan.md).
 
 Postgres holds posts, links, attribution and chunks. Redpanda carries replay events to the cleaner. A resumable worker reads visible chunks from Postgres and updates the two indexes. Redis holds short-lived search candidates and request limits. FastAPI checks current source visibility before returning results to the React interface.
 

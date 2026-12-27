@@ -20,7 +20,7 @@ On a restart that recreates the API using only the base Compose file, remote gen
 
 ## Conversational Ask
 
-Use **New chat** to start another topic and the chat selector to return to a conversation on the current page. **Clear chat** deletes its temporary context. The page transcript is in memory only. Its context in Redis expires 30 minutes after the last completed question. Refreshing loses the page transcript. The [saved history plan](chat-history-plan.md) covers persistent storage for a future release.
+Use **New chat** to start another topic. Refreshing loses temporary transcripts. Redis context expires 30 minutes after the last completed question. **Save chat** keeps eligible turns on this device and **History** opens saved copies without generating another answer. **Clear chat** removes the current conversation and its saved copy, if any. See [history and retention](chat-history-plan.md).
 
 Turn off **AI answers** to make zero Groq requests. Changing site or AI mode starts fresh retrieval context to avoid sending earlier local-only questions to the provider. Each new question uses local rules to identify a follow-up and combine it with the topic and up to two recent questions, capped at 480 prior characters. Earlier citations are checked against current retrieval and visibility rules. The model never receives the full transcript. Topic detection is heuristic. Restate ambiguous requests or start another chat when switching subjects.
 
@@ -51,7 +51,7 @@ Search uses local indexes. Ask can send a question, brief earlier question conte
 
 The server builds links from the retrieved posts. Citation numbers must be valid, quotes must occur in the cited passage, and displayed code blocks must match source material. A matching quote does not prove the explanation is correct or a command is safe. Read the original post before running commands.
 
-Run `python eval/answer_eval.py PATH_TO_DEVSUPPORT_KEY` to check citation provenance and compare response modes. With Groq enabled this can use Free quota. For a manual quality check, compare directness, command correctness, citation support and abstention against the same questions in excerpt mode. The automated API tests simulate Groq and require no provider key.
+Run `python eval/answer_eval.py PATH_TO_DEVSUPPORT_KEY` to check citation provenance locally. Add `--use-ai` only when you intend to spend provider quota. For a manual quality check, compare directness, command correctness, citation support and abstention against the same questions in excerpt mode. The automated API tests simulate Groq and require no provider key.
 
 ## Serving from an existing host
 
