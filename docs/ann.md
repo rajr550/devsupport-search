@@ -40,14 +40,21 @@ done
 
 Use `--limit 1000000 --queries 300 --threads 2` for the million-row inputs. Only run the C++ comparisons on the matching `*.1000000.bin` files. The last two C++ columns are build seconds and process peak RSS in KiB.
 
-## Million-row comparison in progress
+## Million-row results
 
-These are completed results from the larger run. Each row uses 300 test vectors, exact top-10 ground truth and a graph with M=16 and construction width 100. FAISS used two CPU threads on Windows. hnswlib used one thread inside Linux. Other work was running concurrently. Build times include any machine suspension and should not be used for a speed comparison.
+Both SIFT-128 and GloVe-100 runs completed on a million rows with 300 test vectors each. Parameters were M=16 and construction width 100. Each cell gives recall@10 followed by queries per second, rounded to the nearest integer. The ground truth comes from an exhaustive search on the matching million rows.
 
-| Dataset | Engine | Recall at ef 10 | ef 32 | ef 64 | ef 128 |
-| --- | --- | ---: | ---: | ---: | ---: |
-| SIFT | FAISS | .6713 | .8897 | .9497 | .9800 |
-| GloVe | FAISS | .4603 | .6600 | .7363 | .8027 |
-| GloVe | hnswlib | .4307 | .6460 | .7437 | .8283 |
+| Dataset | Engine | ef 10 | ef 32 | ef 64 | ef 128 | Build (s) | Peak RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SIFT | Custom | .7090 / 5,445 | .8993 / 2,061 | .9607 / 1,886 | .9847 / 930 | 1,263 | 1,270 |
+| SIFT | hnswlib | .6677 / 10,510 | .8763 / 7,599 | .9510 / 5,292 | .9820 / 2,654 | 518 | 1,214 |
+| SIFT | FAISS | .6713 / 10,542 | .8897 / 9,755 | .9497 / 5,601 | .9800 / 2,983 | 308 | Unmeasured |
+| GloVe | Custom | .4397 / 3,639 | .6783 / 2,274 | .7727 / 1,163 | .8327 / 728 | 1,347 | 1,049 |
+| GloVe | hnswlib | .4307 / 828 | .6460 / 5,010 | .7437 / 2,684 | .8283 / 1,317 | 1,026 | 996 |
+| GloVe | FAISS | .4603 / 8,520 | .6600 / 7,301 | .7363 / 4,546 | .8027 / 2,238 | 285 | Unmeasured |
 
-The first local custom builds were interrupted before finishing. No million-vector custom score is claimed here.
+At ef 128 the custom engine recovered slightly more exact neighbors on both datasets. hnswlib and FAISS handled more queries per second. The recall differences are small and have no significance test. The GloVe hnswlib ef 10 timing is unusually slow even relative to its wider searches. Keep the observation and repeat timings on a dedicated machine before making speed claims.
+
+The custom engine and hnswlib ran in single-thread Linux containers. FAISS used two CPU threads on Windows. Timing scopes differ as in the smaller experiment. Other workloads ran concurrently. Build times can include machine suspension. Peak RSS includes input data. These are in-process measurements, excluding the web service, network and durability overhead.
+
+The raw records are local in `data/ann/faiss-full.log`, `data/ann/*.1000000.bin.custom.log` and `data/ann/*.1000000.bin.hnswlib.log`. The benchmark measures neighbor agreement on these two datasets. It does not establish relevance on the Stack Exchange questions.

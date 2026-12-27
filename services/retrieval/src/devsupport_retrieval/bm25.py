@@ -178,8 +178,10 @@ def _iter_postgres_records(
         p.created_at
     FROM chunks c
     JOIN posts p ON p.site = c.site AND p.post_id = c.post_id
+    LEFT JOIN posts q ON q.site = p.site AND q.post_id = p.parent_id
     WHERE c.status != 'tombstoned'
       AND p.deleted_at IS NULL
+      AND q.deleted_at IS NULL
       AND (%s::text IS NULL OR c.site = %s)
       AND (%s::timestamptz IS NULL OR p.created_at < %s)
     ORDER BY c.label
@@ -314,8 +316,11 @@ def fetch_label_question_map(conn: psycopg.Connection, labels: Sequence[int]) ->
         CASE WHEN p.post_type = 1 THEN p.post_id ELSE p.parent_id END AS question_id
     FROM chunks c
     JOIN posts p ON p.site = c.site AND p.post_id = c.post_id
+    LEFT JOIN posts q ON q.site = p.site AND q.post_id = p.parent_id
     WHERE c.label = ANY(%s)
       AND p.deleted_at IS NULL
+      AND q.deleted_at IS NULL
+      AND c.status != 'tombstoned'
       AND (p.post_type = 1 OR p.parent_id IS NOT NULL)
     """
     rows = conn.execute(query, (list(labels),)).fetchall()

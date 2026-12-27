@@ -4,8 +4,10 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
+import grpc
 import numpy as np
 import psycopg
 
@@ -26,8 +28,9 @@ def import_file(file, client, db, pg):
         r[0]
         for r in pg.execute(
             """SELECT c.label FROM chunks c JOIN posts p USING(site,post_id)
+        LEFT JOIN posts q ON q.site=p.site AND q.post_id=p.parent_id
         WHERE c.label=ANY(%s) AND c.site=%s AND p.deleted_at IS NULL
-        AND c.status <> 'tombstoned'""",
+        AND q.deleted_at IS NULL AND c.status <> 'tombstoned'""",
             (labels, site),
         )
     }
@@ -48,6 +51,34 @@ def import_file(file, client, db, pg):
     return len(todo)
 
 
+def wait_for_dependencies(client):
+    """Docker may start this worker minutes before WAL recovery has finished."""
+    delay = 1
+    while True:
+        try:
+            stats = client.stats()
+            if stats.dim != 384:
+                raise RuntimeError("Expected a 384-dimensional index")
+            return stats
+        except grpc.RpcError as exc:
+            if exc.code() not in (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED):
+                raise
+        print(f"Waiting for vector recovery. Next check in {delay}s", flush=True)
+        time.sleep(delay)
+        delay = min(15, delay * 2)
+
+
+def connect_database():
+    while True:
+        try:
+            return psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, connect_timeout=5)
+        except psycopg.OperationalError as exc:
+            if exc.sqlstate not in (None, "57P03", "08001", "08006"):
+                raise
+            print("Waiting for PostgreSQL. Retrying in 10s", flush=True)
+            time.sleep(10)
+
+
 def run():
     root = Path("data/live")
     if not (root / "meta.json").exists():
@@ -55,7 +86,11 @@ def run():
     digest = json.loads((ROOT / "encoder" / "manifest.json").read_text())["sha256"]["model.onnx"]
     folder = Path("data/encoded") / digest
     client = VectorClient()
-    db = sqlite3.connect(root / "progress.sqlite")
+    with closing(client.channel), closing(sqlite3.connect(root / "progress.sqlite")) as db:
+        import_batches(client, db, folder, digest)
+
+
+def import_batches(client, db, folder, digest):
     db.executescript("""CREATE TABLE IF NOT EXISTS done(label INTEGER PRIMARY KEY,site TEXT);
         CREATE TABLE IF NOT EXISTS config(digest TEXT);
         CREATE TABLE IF NOT EXISTS imported(name TEXT PRIMARY KEY);""")
@@ -63,11 +98,12 @@ def run():
     db.commit()
     if db.execute("SELECT digest FROM config").fetchone()[0] != digest:
         raise RuntimeError("Index model mismatch")
-    s = client.stats()
+    s = wait_for_dependencies(client)
     if s.nodes - s.deleted < db.execute("SELECT count(*) FROM done").fetchone()[0]:
         raise RuntimeError("Vector volume behind checkpoint")
     since_snapshot = 0
-    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as pg:
+    with connect_database() as pg:
+        print(f"Import ready. Recovered {s.nodes - s.deleted} live vectors", flush=True)
         while True:
             finished = all((folder / f"{site}.complete").exists() for site in ("devops", "unix"))
             done = {r[0] for r in db.execute("SELECT name FROM imported")}

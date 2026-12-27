@@ -196,6 +196,8 @@ class Bm25PostgresTests(unittest.TestCase):
             ('unix', 3, 1, NULL, 'Post after cutoff', '<p>ripgrep newer</p>',
              ARRAY['grep'], '2023-06-01T00:00:00Z'),
             ('unix', 4, 1, NULL, 'Deleted post', '<p>ripgrep deleted</p>',
+             ARRAY['grep'], '2020-01-03T00:00:00Z'),
+            ('unix', 5, 2, 4, NULL, '<p>ripgrep hidden answer</p>',
              ARRAY['grep'], '2020-01-03T00:00:00Z')
             """
         )
@@ -218,7 +220,9 @@ class Bm25PostgresTests(unittest.TestCase):
             ('unix:3:1:0', 'unix', 3, 1, 0, 'Post after cutoff ripgrep newer',
              E'\\\\x04', 6, 'bge', 1, 'pending'),
             ('unix:4:1:0', 'unix', 4, 1, 0, 'Deleted post ripgrep deleted',
-             E'\\\\x05', 5, 'bge', 1, 'pending')
+             E'\\\\x05', 5, 'bge', 1, 'pending'),
+            ('unix:5:1:0', 'unix', 5, 1, 0, 'Answer to hidden question',
+             E'\\\\x06', 5, 'bge', 1, 'pending')
             """
         )
 
